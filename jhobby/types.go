@@ -29,9 +29,11 @@ var (
 	ErrCycleHasDuplicateTerminalKnot = errors.New("cycle path must not repeat first knot as terminal knot")
 )
 
-// Path is the concrete type for building and solving Hobby splines.
-// To construct a path, start with Nullpath(), which creates an empty
-// path, and then extend it.
+// Path is a mutable skeleton of knots and join parameters for Hobby interpolation.
+// Start with Nullpath, append knots and joins, then call FindHobbyControls.
+// Builder methods mutate and return the same path; End and Cycle do not solve it.
+// Indices are zero-based. Do not copy a Path to obtain an independent path:
+// copies share slices and control storage. Concurrent mutation is not supported.
 type Path struct {
 	points   []arithm.Pair // point i
 	cycle    bool          // is this path cyclic ?
@@ -39,7 +41,10 @@ type Path struct {
 	postdirs []arithm.Pair // explicit post-direction at point i
 	curls    []arithm.Pair // explicit l and r curl at point i
 	tensions []arithm.Pair // explicit pre- and post-tension at point i
-	Controls *Controls     // control points to be calculated
+	// Controls is the initially empty container created by Nullpath. Pass it to
+	// FindHobbyControls to fill it. Solving with nil returns a separate container
+	// and does not assign this field. Recompute controls after changing the path.
+	Controls *Controls
 }
 
 // A segment view onto a parent path.
@@ -50,7 +55,11 @@ type pathPartial struct {
 	controls *Controls // control points, shared with parent path
 }
 
-// Controls collects calculated spline control points.
+// Controls stores incoming and outgoing cubic Bézier control points by knot
+// index. Its zero value is an empty usable container; missing entries return
+// complex NaN. For the segment from knot i to j, use PostControl(i) followed by
+// PreControl(j). FindHobbyControls overwrites calculated entries; values supplied
+// with setters are not constraints on the interpolation algorithm.
 type Controls struct {
 	prec  []arithm.Pair // control point i-, to be calculated
 	postc []arithm.Pair // control point i+, to be calculated

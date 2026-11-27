@@ -1,0 +1,150 @@
+# polyn
+
+`github.com/npillmayer/arithm/polyn` represents sparse affine linear expressions
+and solves systems of linear equalities incrementally. Submit relationships as
+they become available, then query variables that have become numerically known.
+An incomplete but consistent system is a valid intermediate state.
+
+## Solve a system incrementally
+
+Every submitted polynomial means **`0 = polynomial`**. To express `x+y=10`,
+construct `-10+x+y`. Positive integer IDs identify independent variables; index
+zero stores the constant. The solver does not interpret ID 2 as a square of ID 1.
+
+```go
+package main
+
+import (
+	"fmt"
+
+	"github.com/npillmayer/arithm/polyn"
+)
+
+func main() {
+	s := polyn.NewLinEqSolver()
+	const x, y = 1, 2
+	relationship, err := polyn.New(-10,
+		polyn.X{I: x, C: 1}, polyn.X{I: y, C: 1})
+	if err != nil {
+		panic(err)
+	}
+	if _, err = s.AddEq(relationship); err != nil {
+		panic(err)
+	}
+	_, known := s.Value(x)
+	fmt.Println("x known:", known) // false
+
+	// A later equation supplies y=4 and immediately determines x=6.
+	fixY, err := polyn.New(-4, polyn.X{I: y, C: 1})
+	if err != nil {
+		panic(err)
+	}
+	if _, err = s.AddEq(fixY); err != nil {
+		panic(err)
+	}
+	xv, xKnown := s.Value(x)
+	yv, yKnown := s.Value(y)
+	fmt.Println("x:", xv, xKnown) // 6 true
+	fmt.Println("y:", yv, yKnown) // 4 true
+}
+```
+
+There is no separate `Solve` call. `AddEq` propagates each equation immediately;
+`AddEqs([]Polynomial)` submits a sequence. Both return the same solver and an
+error. `Value(id)` returns `(value, true)` only for a numerically solved variable,
+so a solved zero is distinguishable from an unknown. Free variables are not
+assigned arbitrary values. The solver exposes no equation deletion, reset,
+inequality, or optimization API; use a new instance for an alternative system.
+
+## Construct and combine expressions
+
+`New(constant, terms...)` accepts terms as `X{I: id, C: coefficient}`. Repeated IDs
+overwrite earlier coefficients. Nonpositive IDs are skipped and cause an error;
+check the error before using the partially constructed result.
+
+| API | Purpose |
+| --- | --- |
+| `NewConstantPolynomial(c)` | Construct a constant, including a valid zero |
+| `p.SetTerm(id, coefficient)` | Set a variable coefficient, or the constant at ID 0 |
+| `p.Add(q, false)`, `p.Subtract(q, false)` | Construct a sum or difference |
+| `p.Multiply(q, false)` | Multiply when at least one operand is constant |
+| `p.Divide(q, false)` | Divide by a nonzero constant |
+| `p.CopyPolynomial()` | Make an independent copy of the coefficient map |
+| `p.Zap()` | Remove near-zero variable terms and normalize the constant |
+| `p.GetConstantValue()`, `p.GetCoeffForTerm(id)` | Inspect coefficients; absent terms yield zero |
+| `p.Exponents()`, `p.TermCount()` | Inspect stored keys and count, including the constant |
+| `p.IsConstant()`, `p.IsVariable()` | Recognize a constant or a unit-coefficient variable |
+
+For example, if `left` and `right` are polynomials representing two sides of a
+relationship, submit `left.Subtract(right, false).Zap()` to impose their equality.
+Multiplying two variable expressions returns `ErrNonConstantProduct`; division
+by a nonconstant or near-zero expression returns `ErrIllegalDivisor`.
+
+The zero value of `Polynomial` is uninitialized. Use the constructors.
+`IsValid()` checks map initialization, not coefficient finiteness or term IDs.
+`TermCount` and `Exponents` include explicitly stored zero coefficients until
+`Zap` removes them; normalize before relying on `IsConstant` or `IsVariable`.
+
+## Ownership and errors
+
+Polynomial assignment shares the underlying coefficient map. `SetTerm`, `Zap`,
+and solver submission can mutate it. Copy a polynomial before submitting it if
+you need to retain its original form:
+
+```go
+_, err := s.AddEq(expression.CopyPolynomial())
+```
+
+Always retain arithmetic return values. The legacy `destructive` parameter does
+not replace the caller's receiver map in the current implementation. Prefer
+`false` and write `p = p.Add(q, false)` explicitly.
+
+An inconsistent equation returns an error wrapping `ErrInconsistentEquation`;
+recognize it with `errors.Is`. An empty `AddEqs` slice returns
+`ErrEmptyEquationList`. Submission is not transactional: earlier equations in a
+batch remain effective when a later equation fails. A failed submission also
+does not rewind variable-ID tracking. If an entire candidate system must be
+discarded after failure, discard that solver and construct another.
+
+Use finite, sensibly scaled coefficients. `polyn` does not comprehensively
+validate NaN or infinity. Near-zero tests use the absolute tolerance
+`arithm.Epsilon`, initially `1e-7`; small coefficients can therefore disappear.
+This is floating-point solving, not exact algebra.
+
+## Variable IDs and solver lifetime
+
+`NewLinEqSolver` initializes an independent solver with its own ID namespace;
+the zero value is not ready for use. `NextVariableID()` returns the first ID above
+the largest positive key submitted so far, initially 1. It is a query, not a
+reservation: repeated calls return the same ID until equations introduce more
+variables. Choose a range locally, submit equations containing it, then request
+the next range.
+
+Raw IDs count even when their coefficients are zero or their equations fail.
+`AddEqs` observes IDs in the whole batch before processing its first equation.
+IDs are never reused after cleanup; exhaustion of the positive `int` range is
+reported as zero. Selection and submission, as well as other access to a solver,
+must be sequential.
+
+## Optional names and notifications
+
+Implement `VariableResolver` and install it with `SetVariableResolver` to:
+
+- Give IDs readable names through `GetVariableName(int) string`.
+- Receive numeric results through `SetVariableSolved(int, float64)`.
+- Mark disposable, out-of-scope variables through `IsCapsule(int) bool`.
+
+Return `false` from `IsCapsule` when you only need naming or notifications.
+Marking a variable as a capsule permits cleanup of its value and associated
+equations when it is no longer shared. Do not mark variables whose relationships
+or results you still need. Cleanup occurs after a successful `AddEq`, or at the
+end of a successful `AddEqs` batch.
+
+Callbacks run synchronously; do not mutate or reenter the solver from them.
+Installing a resolver does not replay existing solved values. `Value` remains
+available for direct lookup. `VarString`, `PolynString`, and
+`Polynomial.TraceString` produce diagnostics; `Dump` writes the current system
+to standard output. These strings are not a serialization format.
+
+See the [solver overview](../doc/POLYN_OVERVIEW.md) for the dependency invariant
+and the [boxeq README](../boxeq/README.md) for a rectangle-oriented client API.

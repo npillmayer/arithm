@@ -10,6 +10,9 @@ import (
 // the first error on this chain. After an error, further operations are no-ops.
 // Use Box.Constrain to construct it and Err to inspect the result. Successful
 // operations are not rolled back when a later operation fails.
+// Equations are added, never assigned or replaced. The zero value is invalid.
+// Constraint methods skip their work after an error, but Go still evaluates
+// their arguments before the call.
 type Constraints struct {
 	box *Box
 	err error
@@ -91,6 +94,7 @@ func (c *Constraints) At(x, y float64) *Constraints {
 
 // Size immediately constrains width and height. Both dimensions are validated
 // before either equation is submitted.
+// Neither Size nor the individual dimension methods require positive dimensions.
 func (c *Constraints) Size(w, h float64) *Constraints {
 	if c.Err() != nil {
 		return c

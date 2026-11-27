@@ -29,7 +29,8 @@ type Expr struct {
 
 func finite(v float64) bool { return !math.IsNaN(v) && !math.IsInf(v, 0) }
 
-// Const constructs a solver-independent numeric expression.
+// Const constructs a solver-independent numeric expression. NaN and infinity
+// produce an invalid expression whose error is reported when used in a chain.
 func Const(v float64) Expr {
 	if !finite(v) {
 		return Expr{err: ErrNonFinite}
@@ -86,7 +87,7 @@ func (e Expr) combine(other Expr, subtract bool) Expr {
 // Add adds another linear expression from the same solver or a constant.
 func (e Expr) Add(other Expr) Expr { return e.combine(other, false) }
 
-// Subtract subtracts another linear expression.
+// Subtract subtracts an expression from the same solver or an independent constant.
 func (e Expr) Subtract(other Expr) Expr { return e.combine(other, true) }
 
 // Plus adds a numeric constant.
@@ -113,6 +114,8 @@ func (e Expr) Times(v float64) Expr {
 // Value evaluates the expression using currently solved coordinates. It returns
 // false if the expression is invalid, nonfinite, or has an unresolved term.
 // It does not assign values to free variables or solve additional equations.
+// In particular, a constrained width can still report false if its endpoint
+// coordinates remain unresolved; this method does not reduce solver dependencies.
 func (e Expr) Value() (float64, bool) {
 	if e.validate() != nil {
 		return 0, false

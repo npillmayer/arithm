@@ -24,28 +24,38 @@ Inspired by Donald E. Knuth's MetaFont, John Hobby's MetaPost and by
 a Lua project by John D. Ramsdell: http://luaforge.net/projects/lineqpp/
 */
 
-// A VariableResolver links solver variable IDs to "real" variable names.
-//
-// In polynomial notation, terms are keyed by exponent i (a_i * x^i). In LEQ
-// mode, the same key i is interpreted as an internal variable ID x.i.
-// Example: variable "n[3].a" with ID=4711 is represented as x.4711
-// internally. The resolver maps x.4711 to "n[3].a", i.e., IDs to names.
+// VariableResolver optionally supplies diagnostic names, receives solved values,
+// and marks disposable variables. A solver works without a resolver.
+// Methods run synchronously during solver operations; they must not reenter or
+// mutate the same solver.
 type VariableResolver interface {
-	GetVariableName(int) string     // get real-life name of x.i
-	SetVariableSolved(int, float64) // message: x.i is solved
-	IsCapsule(int) bool             // x.i has gone out of scope
+	// GetVariableName returns a display name for a positive variable ID.
+	GetVariableName(int) string
+	// SetVariableSolved is called when a variable becomes numerically known.
+	SetVariableSolved(int, float64)
+	// IsCapsule reports whether a variable is out of scope and may be discarded.
+	// Return false for variables whose results or relationships are still needed.
+	IsCapsule(int) bool
 }
 
+// EquationMap maps a dependent variable ID to its right-hand-side expression.
 type EquationMap map[int]Polynomial
+
+// SolvedMap maps a solved variable ID to a constant polynomial.
 type SolvedMap map[int]Polynomial
 
 // === System of linear equations =======================================
 
-// LinEqSolver is a container for linear equations. Used to incrementally solve
-// systems of linear equations.
+// LinEqSolver incrementally solves a system of linear equalities. AddEq and
+// AddEqs propagate each new equation immediately; unresolved variables remain
+// symbolic until enough independent equations arrive. Value reports numeric
+// results without assigning arbitrary values to free variables.
 //
-// Inspired by Donald E. Knuth's MetaFont, John Hobby's MetaPost and by
-// a Lua project by John D. Ramsdell: http://luaforge.net/projects/lineqpp/
+// Construct a solver with NewLinEqSolver. Its zero value is not ready for use.
+// Each instance owns its variable IDs and state. Do not copy a solver after use;
+// access to one instance, including queries, must be sequential. There is no
+// public operation to remove equations or reset the system; create a new solver
+// for a different set of constraints.
 type LinEqSolver struct {
 	dependents        EquationMap      // dependent variable at position i has dependencies[i]
 	solved            SolvedMap        // map x.i => numeric
@@ -128,10 +138,10 @@ func equationMapSize(m map[int]Polynomial) int {
 	return len(m)
 }
 
-// SetVariableResolver sets a variable resolver. Within the LEQ variables are
-// encoded by their serial ID, i.e. by the term key/exponent i in this package's
-// sparse term map. Example: variable "n[3].a" with ID=4711 will become x.4711
-// internally. The resolver maps "x.4711" to "n[3].a".
+// SetVariableResolver installs an optional resolver for names, notifications,
+// and capsule cleanup. Passing nil disables these hooks. Already solved values
+// are not replayed; use Value to query them or install the resolver before
+// submitting equations.
 func (leq *LinEqSolver) SetVariableResolver(resolver VariableResolver) {
 	leq.varresolver = resolver
 }
@@ -151,10 +161,15 @@ func (leq *LinEqSolver) getSolvedVars() map[int]float64 {
 	return setOfSolved
 }
 
-// AddEq adds a
-// new equation 0 = p (p is Polynomial) to a system of linear equations.
-// Immediately starts to solve the -- possibly incomplete -- system, as
-// far as possible.
+// AddEq adds the equation 0 = p and immediately propagates its consequences.
+// It returns the same solver and, for a contradiction, an error wrapping
+// ErrInconsistentEquation. An underdetermined system is not an error.
+//
+// Submission may mutate p's coefficient map; use CopyPolynomial if p is needed
+// afterward. Variable IDs are observed before simplification, including IDs
+// with zero coefficients and IDs in rejected equations. No rollback is promised
+// on failure. If a resolver is installed, eligible capsules are cleaned up
+// after a successful submission.
 func (leq *LinEqSolver) AddEq(p Polynomial) (*LinEqSolver, error) {
 	leq.observeVariableIDs(p)
 	var err error
@@ -169,6 +184,8 @@ func (leq *LinEqSolver) AddEq(p Polynomial) (*LinEqSolver, error) {
 // See AddEq. All supplied variable IDs are observed before processing, even if
 // an equation fails. The batch is not transactional: earlier equations may
 // already have taken effect when an error is returned.
+// An empty slice returns ErrEmptyEquationList. Input polynomials may be mutated,
+// as with AddEq. Capsule cleanup is deferred until the final equation succeeds.
 func (leq *LinEqSolver) AddEqs(plist []Polynomial) (*LinEqSolver, error) {
 	for _, p := range plist {
 		leq.observeVariableIDs(p)
@@ -497,7 +514,8 @@ func (leq *LinEqSolver) retractVariable(i int) {
 
 // === Utilities =============================================================
 
-// Dump is a debugging helper to dump all known equations.
+// Dump writes the current dependent and solved equations to standard output.
+// It uses resolv for display names, or generic x.<ID> names if resolv is nil.
 func (leq *LinEqSolver) Dump(resolv VariableResolver) {
 	fmt.Println("----------------------------------------------------------------------")
 	fmt.Println("Dependents:                                                        LEQ")

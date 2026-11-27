@@ -1,4 +1,3 @@
-// Package polyn is for arithmetic with linear polynomials and linear equations.
 /*
 BSD 3-Clause License
 
@@ -8,6 +7,7 @@ All rights reserved.
 
 Please refer to the license file for more information.
 */
+
 package polyn
 
 import (
@@ -34,28 +34,22 @@ func T() tracing.Trace {
 	return gtrace.EquationsTracer
 }
 
-// X is a helper for quick construction of polynomials.
-// It denotes a term
-//
-//	C*x^I
-//
-// I > 0
-//
-// In LEQ use-cases, the same integer I is also used as a variable ID/key.
+// X describes the term C*x.I for New. I must be a positive variable ID;
+// distinct IDs denote independent variables, not powers of a single variable.
 type X struct {
-	I int     // exponent in C*x^I; also LEQ variable ID/key
+	I int     // positive variable ID
 	C float64 // coefficient
 }
 
-// New creates a polynomial from a constant term and a set of exponent terms.
+// New creates a linear polynomial from a constant and variable terms.
 //
-// Use it as
+// For example,
 //
-//	polyn.New(8, polyn.X{2, 5}, polyn.X{1, 2.0/3.0})
+//	p, err := polyn.New(8, polyn.X{I: 2, C: 5}, polyn.X{I: 1, C: 2.0 / 3.0})
 //
-// to get
-//
-//	P(x) = 8 + 5*x^2 + 2/3*x
+// represents 8 + 5*x.2 + (2/3)*x.1. Repeated IDs overwrite earlier coefficients.
+// Terms with nonpositive IDs are skipped and cause a non-nil error; the returned
+// polynomial still contains the valid terms. Call Zap to remove zero coefficients.
 func New(c float64, tms ...X) (Polynomial, error) { // construct a polynomial
 	p := NewConstantPolynomial(c)
 	var err error
@@ -69,13 +63,15 @@ func New(c float64, tms ...X) (Polynomial, error) { // construct a polynomial
 	return p, err
 }
 
-// Polynomial is a type for linear polynomials
+// Polynomial is a sparse affine linear expression of the form
 //
-//	c + a_1*x^1 + a_2*x^2 + ... + a_n*x^n
+//	c + a_1*x.1 + a_2*x.2 + ... + a_n*x.n
 //
-// Mathematically this package models terms by exponent i. Implementation-wise,
-// coefficients are stored sparsely in a map keyed by i, with key 0 for the
-// constant term. In LEQ use-cases the same key i is interpreted as variable ID x.i.
+// Positive keys identify independent variables; key 0 stores the constant.
+// Construct values with New or NewConstantPolynomial; the zero value is invalid.
+// Assignment shares the coefficient map. Use CopyPolynomial for an independent
+// copy before calling mutating methods or submitting a reusable expression to a
+// LinEqSolver. Coefficients should be finite; this type does not validate them.
 type Polynomial struct {
 	terms map[int]float64
 }
@@ -94,8 +90,11 @@ func (p *Polynomial) checkTerms() {
 	}
 }
 
-// SetTerm sets the coefficient for a term a.i within a Polynomial.
-// For i=0, sets the constant term.
+// SetTerm sets the coefficient for variable i; i=0 sets the constant term.
+// Callers must use nonnegative IDs. On an initialized polynomial this mutates
+// the shared coefficient map, including aliases created by assignment. It does
+// not remove zero coefficients. Retain the returned value, especially when
+// starting from an uninitialized Polynomial.
 func (p Polynomial) SetTerm(i int, scale float64) Polynomial {
 	p.checkTerms()
 	p.terms[i] = scale
@@ -103,6 +102,7 @@ func (p Polynomial) SetTerm(i int, scale float64) Polynomial {
 }
 
 // TermCount returns the number of stored terms, including the constant term.
+// Zero coefficients count until removed by Zap.
 func (p Polynomial) TermCount() int {
 	return p.termMapSize()
 }
@@ -112,7 +112,9 @@ func (p Polynomial) termMapSize() int {
 	return len(p.terms)
 }
 
-// Exponents returns the currently stored term exponents in ascending order.
+// Exponents returns the stored term keys in ascending order, including key 0
+// for the constant. Despite the name, solver clients use these keys as variable
+// IDs, not powers of one variable. Zero coefficients are included until Zap.
 func (p Polynomial) Exponents() []int {
 	p.checkTerms()
 	exponents := make([]int, 0, len(p.terms))
@@ -196,7 +198,7 @@ func (p Polynomial) substitute(i int, p2 Polynomial) Polynomial {
 	return p
 }
 
-// CopyPolynomial makes a copy of a numeric Polynomial.
+// CopyPolynomial returns a polynomial with an independent coefficient map.
 func (p Polynomial) CopyPolynomial() Polynomial {
 	p1 := NewConstantPolynomial(0.0)                      // will become our return value
 	p.forEachTermAscending(func(pos int, scale float64) { // copy all terms of p into p1
@@ -229,8 +231,9 @@ func (p Polynomial) addOrSub(p2 Polynomial, doAdd bool, destructive bool) Polyno
 	return p1
 }
 
-// Add adds two Polynomials. Returns a new Polynomial, except when the
-// 'destructive'-flag is set (then p is altered).
+// Add returns p+p2 in an independent coefficient map. Always retain the result:
+// the legacy destructive flag does not replace the caller's receiver map.
+// Call Zap on the result if cancellation may have left zero terms.
 func (p Polynomial) Add(p2 Polynomial, destructive bool) Polynomial {
 	/*
 		if p.ispair {
@@ -243,8 +246,8 @@ func (p Polynomial) Add(p2 Polynomial, destructive bool) Polynomial {
 	return p.addOrSub(p2, true, destructive)
 }
 
-// Subtract subtracts two Polynomials. Returns a new Polynomial, except when the
-// 'destructive'-flag is set (then p is altered).
+// Subtract returns p-p2 in an independent coefficient map. As with Add, retain
+// the result regardless of destructive, and call Zap to remove zero terms.
 func (p Polynomial) Subtract(p2 Polynomial, destructive bool) Polynomial {
 	/*
 		if p.ispair {
@@ -257,7 +260,9 @@ func (p Polynomial) Subtract(p2 Polynomial, destructive bool) Polynomial {
 	return p.addOrSub(p2, false, destructive)
 }
 
-// Multiply multiplies two Polynomials. One of both must be a constant.
+// Multiply returns the product of p and p2, normalized with Zap. At least one
+// operand must be constant, otherwise it returns an error wrapping
+// ErrNonConstantProduct. As with Add, retain the result regardless of destructive.
 func (p Polynomial) Multiply(p2 Polynomial, destructive bool) (Polynomial, error) {
 	/*
 		if p.ispair {
@@ -285,7 +290,9 @@ func (p Polynomial) Multiply(p2 Polynomial, destructive bool) (Polynomial, error
 	return p1, nil
 }
 
-// Divide divides a polynomial by a non-zero numeric polynomial.
+// Divide returns p divided by the constant p2. A nonconstant or near-zero
+// divisor produces an error wrapping ErrIllegalDivisor. As with Add, retain the
+// result regardless of destructive.
 func (p Polynomial) Divide(p2 Polynomial, destructive bool) (Polynomial, error) {
 	p.checkTerms()
 	c, isconst := p2.IsConstant() // is p2 constant?
@@ -295,7 +302,9 @@ func (p Polynomial) Divide(p2 Polynomial, destructive bool) (Polynomial, error) 
 	return p.Multiply(NewConstantPolynomial(1.0/c), destructive)
 }
 
-// Zap eliminates all terms with coefficient=0 from a polynomial.
+// Zap removes variable terms whose coefficients satisfy arithm.Is0 and ensures
+// that the constant term exists, replacing a near-zero constant with zero.
+// It mutates the shared coefficient map and returns the normalized polynomial.
 func (p Polynomial) Zap() Polynomial {
 	p.checkTerms()
 	positions := p.Exponents()      // all non-Zero terms of p
@@ -313,8 +322,8 @@ func (p Polynomial) Zap() Polynomial {
 	return p
 }
 
-// IsConstant checks wether
-// a Polynomial is a constant, i.e. p = { c }? Returns the constant and a flag.
+// IsConstant returns the constant term and whether it is the only stored term.
+// Normalize with Zap first if variable coefficients may be zero.
 func (p Polynomial) IsConstant() (float64, bool) {
 	/*
 		if p.ispair {
@@ -326,9 +335,9 @@ func (p Polynomial) IsConstant() (float64, bool) {
 	return p.GetCoeffForTerm(0), p.termMapSize() == 1
 }
 
-// IsVariable checks wether
-// a Polynomial is a variable?, i.e. a single term with coefficient = 1.
-// Returns the position of the term and a flag.
+// IsVariable reports whether p is a single variable with coefficient near one
+// and constant near zero, using arithm.Epsilon. Normalize with Zap first if extra
+// zero terms may exist. The returned variable ID is meaningful only when true.
 func (p Polynomial) IsVariable() (int, bool) {
 	p.checkTerms()
 	if p.termMapSize() == 2 { // ok: p = a*x.i + c
@@ -344,7 +353,8 @@ func (p Polynomial) IsVariable() (int, bool) {
 	return -77777, false
 }
 
-// IsValid checks if this a correctly initialized polynomial.
+// IsValid reports whether the coefficient map has been initialized. It does
+// not validate term IDs or check coefficients for NaN or infinity.
 func (p Polynomial) IsValid() bool {
 	return (p.terms != nil)
 }
@@ -354,15 +364,8 @@ func (p Polynomial) GetConstantValue() float64 {
 	return p.GetCoeffForTerm(0)
 }
 
-// GetCoeffForTerm gets the coefficient for term # i.
-//
-// Example:
-//
-//	p = x + 3x.2
-//
-// ⇒
-//
-//	coeff(2) = 3
+// GetCoeffForTerm returns the coefficient for variable i, or zero if absent.
+// For i=0 it returns the constant term.
 func (p Polynomial) GetCoeffForTerm(i int) float64 {
 	p.checkTerms()
 	if sc, found := p.terms[i]; found {
@@ -371,9 +374,10 @@ func (p Polynomial) GetCoeffForTerm(i int) float64 {
 	return 0.0
 }
 
-// ArityComparator is a
-// Comparator for polynomials. Polynomials are "smaller" if their arity
-// is smaller, i.e. they have less unknown variables.
+// ArityComparator compares the stored term counts of two initialized Polynomial
+// values. It returns a negative value, zero, or a positive value when the first
+// count is smaller, equal, or larger. Pass valid polynomials normalized with Zap
+// to compare their numbers of nonzero variable terms.
 func ArityComparator(polyn1, polyn2 interface{}) int {
 	p1, _ := polyn1.(Polynomial)
 	p2, _ := polyn2.(Polynomial)
@@ -396,10 +400,9 @@ func (p Polynomial) String() string {
 	return p.TraceString(nil)
 }
 
-// TraceString creates a string representation for a Polynomial. Uses a variable name
-// resolver to print 'real' variable identifiers. If no resolver is
-// present, variables are printed in a generic form: +/- a.i x.i, where i is
-// the position of the term. Coefficients are rounded to the 3rd place.
+// TraceString formats p in ascending term-key order. With a nil resolver it
+// uses x.<ID> names and rounds coefficients with arithm.Round. Otherwise it uses
+// names from resolv. This is diagnostic output, not a serialization format.
 func (p Polynomial) TraceString(resolv VariableResolver) string {
 	var buffer bytes.Buffer
 	var indent = false // no space before first term (usually constant)
@@ -448,7 +451,7 @@ func (p Polynomial) TraceString(resolv VariableResolver) string {
 	return buffer.String()
 }
 
-// TraceStringVar is a helper for tracing output. Parameter resolv may be nil.
+// TraceStringVar returns the resolver's name for i, or x.<ID> if resolv is nil.
 func TraceStringVar(i int, resolv VariableResolver) string {
 	if resolv == nil {
 		return fmt.Sprintf("x.%d", i)

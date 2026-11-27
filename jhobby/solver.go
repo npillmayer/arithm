@@ -6,7 +6,12 @@ import (
 	"math/cmplx"
 )
 
-// ValidateForSolve checks if a path is solvable by Hobby interpolation.
+// ValidateForSolve checks knot geometry without computing control points.
+// Open paths need at least two knots; closed paths need at least three and must
+// not repeat the first knot at the end. Coordinates must be finite, and adjacent
+// knots must be more than 1e-7 apart, including the closing join. Errors can be
+// inspected with errors.Is. This does not validate every direction, curl, or
+// tension parameter; callers should supply finite parameters.
 func (path *Path) ValidateForSolve() error {
 	if path == nil {
 		return ErrNilPath
@@ -45,9 +50,14 @@ func (path *Path) ValidateForSolve() error {
 	return nil
 }
 
-// FindHobbyControls finds the parameters for Hobby-spline control points
-// for a given skeleton path.
-// It validates the path and returns an error for empty/invalid geometry.
+// FindHobbyControls computes cubic Bézier control points for path. It validates
+// the path and its smooth segments before solving them. If controls is nil, it
+// allocates a container; otherwise it fills and returns the supplied container.
+// It does not assign path.Controls. Pass path.Controls explicitly to fill that
+// field's container. On error, supplied storage may have been partly filled.
+// A two-knot open segment without explicit endpoint directions is straight;
+// its endpoint tensions determine the distances to the control points.
+// A nil error does not guarantee finite controls; output is not validated.
 //
 // BUG(norbert@pillmayer.com): Currently there are slight deviations from
 // MetaFont's calculation, probably due to different rounding. These are under
@@ -110,6 +120,14 @@ func findSegmentControls(path *pathPartial, controls *Controls) *Controls {
 }
 
 func solveOpenPath(path *pathPartial, theta, u, v []float64) {
+	if path.N() == 2 && cmplx.IsNaN(path.PostDir(0).C()) && cmplx.IsNaN(path.PreDir(1).C()) {
+		// With only curl boundaries and no interior knots, zero turning angles
+		// give the straight solution. At unit curls the two boundary equations
+		// coincide, so general elimination would instead compute 0/0 in endOpen.
+		// Keep the usual control calculation so endpoint tensions still apply.
+		theta[0], theta[1] = 0, 0
+		return
+	}
 	startOpen(path, theta, u, v)
 	buildEqs(path, u, v, nil)
 	endOpen(path, theta, u, v)

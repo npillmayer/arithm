@@ -44,8 +44,8 @@ term. In linear-equation usage, positive keys identify independent unknowns:
 p = c + a₁·x₁ + a₂·x₂ + …
 ```
 
-The package documentation also describes keys as exponents. In solver usage,
-however, key `2` identifies variable `x₂`, not the square of variable `x₁`.
+The historical accessor name `Exponents` refers to these stored keys. Key `2`
+identifies variable `x₂`, not the square of variable `x₁`.
 
 The main expression operations are:
 
@@ -259,11 +259,12 @@ solver substitution paths can mutate shared storage. In particular, `AddEq`
 can change the expression supplied by its caller. Preserve reusable input
 expressions with `CopyPolynomial` before submission.
 
-The documented destructive arithmetic behavior also deserves review. Methods
+The legacy destructive arithmetic flag does not replace the caller's map. Methods
 such as `Add` and `Multiply` use value receivers and assign a replacement map
 to the receiver copy. That assignment does not replace the caller's map.
 Callers should retain the returned expression rather than assume that the
-`destructive` flag updates the original value as documented.
+`destructive` flag updates the original value. The public comments and package
+README describe this current behavior.
 
 ### Incremental updates and errors
 

@@ -1,15 +1,13 @@
 /*
-Package arithm implements points, affine transformations,
-arithmetic for polynomials, and a linear equations solver.
+BSD License
 
-# BSD License
-
-# Copyright (c) Norbert Pillmayer
+Copyright (c) Norbert Pillmayer
 
 All rights reserved.
 
 Please refer to the license file for more information.
 */
+
 package arithm
 
 import (
@@ -27,23 +25,25 @@ func tracer() tracing.Trace {
 
 // === Numeric Data Type =====================================================
 
-// Deg2Rad is a constant for converting from DEG to RAD or vice versa
+// Deg2Rad is the factor for converting degrees to radians.
 var Deg2Rad float64 = 0.01745329251
 
-// Epsilon : numbers below ε are considered 0
+// Epsilon is the absolute tolerance used by Is0, Is1, Zap, and Round.
+// Its default is 1e-7. It is shared by clients of this package, including polyn;
+// changing it affects subsequent calculations and requires synchronization.
 var Epsilon float64 = 0.0000001
 
-// Is0 is a predicate: is n = 0 ?
+// Is0 reports whether the absolute value of n is at most Epsilon.
 func Is0(n float64) bool {
 	return math.Abs(n) <= Epsilon
 }
 
-// Is1 is a predicate: is n = 1.0 ?
+// Is1 reports whether n differs from 1 by at most Epsilon.
 func Is1(n float64) bool {
 	return math.Abs(1-n) <= Epsilon
 }
 
-// Zap makes n = 0 if n "means" to be zero
+// Zap returns zero if Is0(n), and otherwise returns n unchanged.
 func Zap(n float64) float64 {
 	if Is0(n) {
 		n = 0
@@ -51,20 +51,22 @@ func Zap(n float64) float64 {
 	return n
 }
 
-// Round to ε.
+// Round rounds n to the nearest multiple of Epsilon, with ties away from zero.
 func Round(n float64) float64 {
 	return math.Round(n/Epsilon) * Epsilon
 }
 
 // === Pair Data Type ========================================================
 
-// Pair is an interface for pairs / 2D-points
+// Pair is a two-dimensional point or vector backed by a complex128.
+// Its real and imaginary parts are X and Y. The zero value is (0,0).
+// Methods return new values; ordinary addition and subtraction also work.
 type Pair complex128
 
-// Origin represents the frequently used constant (0,0).
+// Origin is the point (0,0).
 var Origin = P(float64(0), float64(0))
 
-// Pretty Stringer for simple pairs.
+// String formats p as (x,y).
 func (p Pair) String() string {
 	return fmt.Sprintf("(%g,%g)", real(p), imag(p))
 }
@@ -74,7 +76,8 @@ func (p Pair) C() complex128 {
 	return complex128(p)
 }
 
-// C2P returns a Pair from a complex number.
+// C2P converts a complex number to a Pair. If c contains NaN or infinity,
+// it logs an error and returns (0,0).
 func C2P(c complex128) Pair {
 	if cmplx.IsNaN(c) || cmplx.IsInf(c) {
 		tracer().Errorf("created pair for complex.NaN")
@@ -83,40 +86,41 @@ func C2P(c complex128) Pair {
 	return P(real(c), imag(c))
 }
 
-// P is a quick notation for contructing a pair from floats.
+// P constructs a point or vector from x and y without validating the coordinates.
 func P(x, y float64) Pair {
 	return Pair(complex(x, y))
 }
 
-// F is a quick notation for getting float values from a pair.
+// F returns the x and y coordinates of p.
 func (p Pair) F() (float64, float64) {
 	px := real(p.C())
 	py := imag(p.C())
 	return px, py
 }
 
-// X is the x-part of a pair.
+// X returns the x coordinate of p.
 func (p Pair) X() float64 {
 	return real(p.C())
 }
 
-// Y is the y-part of a pair.
+// Y returns the y coordinate of p.
 func (p Pair) Y() float64 {
 	return imag(p.C())
 }
 
-// Zap rounds x-part and y-part to Epsilon.
+// Zap returns a copy of p with near-zero coordinates replaced by zero.
 func (p Pair) Zap() Pair {
 	p = P(Zap(p.X()), Zap(p.Y()))
 	return p
 }
 
-// IsOrigin is a predicate: is this pair origin?
+// IsOrigin reports whether p equals Origin within the tolerance used by Equal.
 func (p Pair) IsOrigin() bool {
 	return p.Equal(Origin)
 }
 
-// Equal compares two pairs.
+// Equal reports whether the coordinates of p and p2.Zap() differ by at most
+// Epsilon. This is an approximate comparison, not exact complex equality.
 func (p Pair) Equal(p2 Pair) bool {
 	p2 = p2.Zap()
 	return Is0(p.X()-p2.X()) && Is0(p.Y()-p2.Y())
@@ -143,20 +147,26 @@ func (p Pair) Shifted(v Pair) Pair {
 	return T.Transform(p).Zap()
 }
 
-// Rotated returns a new pair rotated around origin by theta (counterclockwise).
+// Rotated returns p rotated around the origin by theta radians counterclockwise
+// in a coordinate system with Y increasing upward.
 func (p Pair) Rotated(theta float64) Pair {
 	T := Rotation(theta)
 	return T.Transform(p).Zap()
 }
 
-// Rotatedaround returns a new pair rotated around v by theta (counterclockwise).
+// Rotatedaround returns p rotated around v by theta radians, with the same
+// orientation as Rotated.
 func (p Pair) Rotatedaround(v Pair, theta float64) Pair {
 	return p.Shifted(-v).Rotated(theta).Shifted(v).Zap()
 }
 
 // === Affine Transformations ================================================
 
-// AT is an affine transform, a matrix type used for transforming vectors.
+// AT is a 3×3 affine transformation matrix stored as nine row-major values.
+// Use Identity, Translation, or Rotation to construct one; the zero value is
+// not a usable matrix. Assignment shares the underlying slice, whereas Combine
+// returns a new matrix. Transform treats its argument as a point with homogeneous
+// coordinate 1, so translation affects it.
 type AT []float64 // a 3x3 matrix, flattened by rows
 
 // Internal constructor. Clients implicitely use this as a starting point for
@@ -186,7 +196,7 @@ func (m AT) col(col int) []float64 {
 	return c
 }
 
-// Identity transform. Will transform a point onto itself.
+// Identity returns a new identity transformation.
 func Identity() AT {
 	m := newAT()
 	m.set(0, 0, 1.0)
@@ -195,7 +205,7 @@ func Identity() AT {
 	return m
 }
 
-// Translation transform. Translate a point by (dx,dy).
+// Translation returns a transformation that adds p to a point.
 func Translation(p Pair) AT {
 	m := Identity()
 	m.set(0, 2, p.X())
@@ -203,8 +213,8 @@ func Translation(p Pair) AT {
 	return m
 }
 
-// Rotation transform. Rotate a point counter-clockwise around the origin.
-// Argument is in radians.
+// Rotation returns a transformation that rotates a point around the origin by
+// theta radians counterclockwise in a coordinate system with Y increasing upward.
 func Rotation(theta float64) AT {
 	m := newAT()
 	sin := math.Sin(theta)
@@ -217,7 +227,7 @@ func Rotation(theta float64) AT {
 	return m
 }
 
-// Debug Stringer for an affine transform.
+// String formats the matrix as three rows separated by vertical bars.
 func (m AT) String() string {
 	s := fmt.Sprintf("[%g,%g,%g|%g,%g,%g|%g,%g,%g]",
 		m[0], m[1], m[2], m[3], m[4], m[5], m[6], m[7], m[8])
@@ -232,8 +242,8 @@ func dotProd(vec1, vec2 []float64) float64 {
 	return p1 + p2 + p3
 }
 
-// Combine 2 affine transformation to a new one. Returns a new transformation
-// without changing the argument(s).
+// Combine returns the transformation that applies m first and n second.
+// The result is the matrix product n*m; neither input is changed.
 func (m AT) Combine(n AT) AT {
 	o := newAT()
 	for row := range 3 {
@@ -252,7 +262,8 @@ func (m *AT) multiplyVector(v []float64) []float64 {
 	return c
 }
 
-// Transform a 2D-point. The argument is unchanged and a new pair is returned.
+// Transform returns m applied to p. Neither m nor p is changed, and the result
+// is not rounded or normalized with Zap.
 func (m AT) Transform(p Pair) Pair {
 	c := make([]float64, 3)
 	c[0] = p.X()

@@ -1,0 +1,142 @@
+# boxeq
+
+`github.com/npillmayer/arithm/boxeq` adds symbolic axis-aligned rectangles to a
+`polyn.LinEqSolver`. Create boxes, express relationships before their coordinates
+are known, and extract detached numeric geometry when the system determines it.
+
+## Boxes in, constraints, boxes out
+
+```go
+package main
+
+import (
+	"fmt"
+
+	"github.com/npillmayer/arithm/boxeq"
+	"github.com/npillmayer/arithm/polyn"
+)
+
+func main() {
+	s := polyn.NewLinEqSolver()
+	figure, err := boxeq.NewBox(s)
+	if err != nil {
+		panic(err)
+	}
+	caption, err := boxeq.NewBox(s)
+	if err != nil {
+		panic(err)
+	}
+	// The relationship precedes the figure's numeric dimensions.
+	err = caption.Constrain().
+		Left(figure.Left()).Right(figure.Right()).
+		Top(figure.Bottom().Plus(8)).Height(24).Err()
+	if err != nil {
+		panic(err)
+	}
+	if err = figure.Constrain().At(36, 48).Size(240, 160).Err(); err != nil {
+		panic(err)
+	}
+	geometry, err := caption.Geometry()
+	if err != nil {
+		panic(err)
+	}
+	fmt.Println(geometry.Corners)
+	// [(36,216) (276,216) (36,240) (276,240)]
+}
+```
+
+Each `NewBox` takes the next eight scalar IDs from its solver and immediately
+introduces four alignment equations. There is no global box or variable
+registry, and no separate reservation is needed: the alignment equations
+mention all eight IDs.
+
+Local corners use **row-major order**, which differs from perimeter order:
+
+| Local index | Corner | Scalar IDs if the first ID is `k` |
+| --- | --- | --- |
+| 0 | Top-left | `k`, `k+1` |
+| 1 | Top-right | `k+2`, `k+3` |
+| 2 | Bottom-left | `k+4`, `k+5` |
+| 3 | Bottom-right | `k+6`, `k+7` |
+
+The equations are `x0=x2`, `x1=x3`, `y0=y1`, and `y2=y3`. Coordinates increase
+rightward and downward. The package prescribes neither units nor border/content
+semantics. Alignment alone allows zero or negative width and height; application
+rules such as strictly positive frame heights belong to the client adapter.
+
+## Expressions and fluent operations
+
+Box accessors return immutable `Expr` values without submitting equations:
+
+| API | Expression |
+| --- | --- |
+| `b.Point(i).X`, `b.Point(i).Y` | A corner's scalar coordinates, for `i` from 0 to 3 |
+| `b.Left()`, `b.Right()`, `b.Top()`, `b.Bottom()` | Edge coordinates |
+| `b.Width()`, `b.Height()` | Right minus left; bottom minus top |
+| `b.CenterX()`, `b.CenterY()` | Averages of opposite edges |
+| `boxeq.Const(v)` | A solver-independent constant |
+
+Use `Add` and `Subtract` to combine expressions, `Plus` and `Minus` to add or
+subtract constants, and `Times` to multiply by a constant. Expressions involving
+boxes must belong to the same solver. Even `expr.Times(0)` retains its solver
+identity. Multiplication of two variable expressions is outside this linear API.
+
+`b.Constrain()` starts a `*Constraints` chain:
+
+| Operation | Equation(s) submitted immediately |
+| --- | --- |
+| `At(x, y)` | Left = x; top = y |
+| `Size(w, h)` | Width = w; height = h |
+| `Width(w)`, `Height(h)` | A numeric dimension |
+| `Left(e)`, `Right(e)`, `Top(e)`, `Bottom(e)` | An edge equals expression e |
+| `Equal(lhs, rhs)` | Any equality between compatible expressions |
+| `Err()` | No equation; returns the chain's first error |
+
+For relationships involving unknown heights, use `Equal`. Given `b1` and `b2`
+in the same solver, these calls express `top(b1)=bottom(b2)+5` and
+`height(b1)+height(b2)+5=600` without fixing either height first:
+
+```go
+err := b1.Constrain().
+	Top(b2.Bottom().Plus(5)).
+	Equal(b1.Height().Add(b2.Height()).Plus(5), boxeq.Const(600)).Err()
+```
+
+After checking `err`, supplying `b2.Constrain().Height(200).Err()` determines the
+height relationship `height(b1)=395`. Positions and widths still need enough
+independent equations before complete geometry can be extracted. The
+[box API document](../doc/BOXES.md) and tests include this staged-solving case.
+
+## Error and lifetime semantics
+
+Operations execute when called. `Err()` only inspects the chain; there is no
+`Apply` step. Each chain retains its first error and skips subsequent operations.
+Go still evaluates method arguments. A successful chain can be continued after
+checking `Err`, and another `Constrain()` call starts an independent error chain.
+
+Constraints add equations; they do not assign or replace values. For example,
+adding `Height(20)` after `Height(10)` is a contradiction. Successful earlier
+operations are not rolled back. `At` and `Size` validate both inputs before
+submitting either equation, but a solver error during submission can still leave
+a partial result. Use a new solver when an entire trial must be discarded.
+
+Use `errors.Is` to recognize errors such as `ErrDifferentSolvers`,
+`ErrInvalidPoint`, `ErrNonFinite`, or a wrapped `polyn.ErrInconsistentEquation`.
+Invalid expressions retain their error until used in a constraint chain. Zero
+values of `Box`, `Expr`, and `Constraints` are invalid; construct them with
+`NewBox`, expression accessors or `Const`, and `Constrain` respectively.
+
+`Geometry()` returns all four corners or a zero result with an error. An error
+wrapping `ErrIncompleteBox` identifies unresolved coordinates; add more equations
+and retry. Nonfinite solved coordinates are also rejected. A returned `SolvedBox`
+contains only numeric points and remains usable after solver and box handles
+are discarded.
+
+`Expr.Value()` evaluates using coordinates already solved numerically. It returns
+`false` for invalid expressions, nonfinite results, or unresolved terms; it does
+not reduce symbolic dependencies. A width may therefore be fixed by an equation
+while `b.Width().Value()` still reports unknown because both horizontal endpoints
+remain unresolved.
+
+Access to a solver and its box handles must be sequential. For the underlying
+ID, tolerance, and submission behavior, see the [polyn README](../polyn/README.md).

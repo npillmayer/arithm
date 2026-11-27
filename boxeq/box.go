@@ -1,8 +1,3 @@
-// Package boxeq adds axis-aligned boxes and fluent linear constraints to polyn.
-// Each box belongs to one solver. Construct boxes with NewBox, introduce
-// constraints immediately through Box.Constrain(), inspect the chain's Err(),
-// and extract detached numeric points with Geometry.
-// Solvers and their associated handles require sequential access.
 package boxeq
 
 import (
@@ -50,6 +45,8 @@ type SolvedBox struct {
 // NewBox introduces eight fresh IDs and immediately submits four alignment
 // equations to s. Use a solver created by polyn.NewLinEqSolver. Construction is
 // not transactional if equation submission fails. No global allocation occurs.
+// For local corners 0, 1, 2, 3 the equations are x0=x2, x1=x3, y0=y1, y2=y3.
+// All eight IDs enter s through these equations; no separate reservation is needed.
 func NewBox(s *polyn.LinEqSolver) (*Box, error) {
 	if s == nil {
 		return nil, ErrNilSolver
@@ -120,6 +117,8 @@ func (b *Box) CenterY() Expr { return b.Top().Add(b.Bottom()).Times(0.5) }
 // Geometry extracts all coordinates. If any are unresolved, it returns a zero
 // result and an error wrapping ErrIncompleteBox that identifies the coordinates.
 // A consistent partial system can be constrained further and extraction retried.
+// Nonfinite solved coordinates return an error wrapping ErrNonFinite. Successful
+// extraction does not check dimension signs or change the solver.
 func (b *Box) Geometry() (SolvedBox, error) {
 	if !b.valid() {
 		return SolvedBox{}, ErrInvalidBox

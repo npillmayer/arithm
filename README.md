@@ -1,3 +1,92 @@
-# Arithmetic Functions
+# arithm
 
-Affine transforms, a solver for linear equations, paths…
+`github.com/npillmayer/arithm` provides geometry and linear arithmetic for
+typesetting and graphics. The module requires Go 1.25.
+
+| Package | Use it for |
+| --- | --- |
+| [`arithm`](#points-and-transformations) | Points, vectors, affine transforms, and numeric tolerance helpers |
+| [`polyn`](polyn/README.md) | Sparse linear expressions and incremental systems of linear equations |
+| [`boxeq`](boxeq/README.md) | Symbolic rectangles, fluent equalities, and solved rectangle extraction |
+| [`jhobby`](jhobby/README.md) | Paths and cubic Bézier controls calculated by Hobby interpolation |
+
+Install the module with `go get github.com/npillmayer/arithm`. Import only the
+packages needed by your application. Each package's README explains its public
+API; `go doc` provides the reference documentation.
+
+## Points and transformations
+
+The root package represents points and vectors as `Pair`, a `complex128`-based
+value. `P(x, y)` constructs one; `X()`, `Y()`, and `F()` extract its coordinates.
+The zero value is `(0,0)`. Coordinate units are chosen by the caller.
+
+```go
+package main
+
+import (
+	"fmt"
+	"math"
+
+	"github.com/npillmayer/arithm"
+)
+
+func main() {
+	p := arithm.P(2, 1)
+	fmt.Println(p.Shifted(arithm.P(3, -1))) // (5,0)
+	fmt.Println(p.Scaled(2))               // (4,2)
+
+	// Combine applies the receiver first, then its argument.
+	m := arithm.Translation(arithm.P(3, 0)).
+		Combine(arithm.Rotation(math.Pi / 2))
+	q := m.Transform(p)
+	fmt.Printf("(%.0f,%.0f)\n", q.X(), q.Y()) // (-1,5), rounded for display
+}
+```
+
+Point operations return new values. Addition and subtraction also work directly
+on `Pair` values. Use `Scaled`, `XScaled`, and `YScaled` for coordinate scaling;
+multiplying two `Pair` values performs complex multiplication, not componentwise
+scaling. `Rotated(theta)` rotates about the origin; `Rotatedaround(center, theta)`
+rotates about another point. Angles are radians and positive rotation is
+counterclockwise when Y increases upward. `Deg2Rad` is a conversion factor for
+degrees.
+
+`AT` stores a 3×3 affine matrix as nine row-major values. Construct it with
+`Identity`, `Translation`, or `Rotation`; its zero value is not a usable matrix.
+`m.Combine(n)` computes `n*m`, applying `m` before `n`, and allocates a new matrix.
+`Transform` treats its input as a point, so translation affects it. Assignment of
+an `AT` shares its underlying slice; use an explicit slice copy if you intend to
+edit matrix entries independently.
+
+## Floating-point behavior
+
+| API | Behavior |
+| --- | --- |
+| `Is0(n)` | Tests `abs(n) <= Epsilon` |
+| `Is1(n)` | Tests `abs(1-n) <= Epsilon` |
+| `Zap(n)` | Replaces near-zero values with zero |
+| `Round(n)` | Rounds to a multiple of `Epsilon` |
+| `p.Zap()` | Applies `Zap` to both coordinates |
+| `p.Equal(q)` | Compares coordinates with tolerance after normalizing `q` with `Zap` |
+
+`Epsilon` defaults to `1e-7` and is an absolute tolerance. It is a mutable
+package-wide setting also used by `polyn` and `boxeq`; avoid changing it during
+active calculations. It is not a per-solver option.
+
+The `Pair` transformation methods normalize near-zero coordinates. `AT.Transform`
+does not, so call `.Zap()` explicitly when needed. `P` accepts coordinates without
+validation. `C2P` logs an error and returns `(0,0)` for a complex NaN or infinity;
+it does not return an error value.
+
+## Further reading
+
+- [Linear solver overview and dependency propagation](doc/POLYN_OVERVIEW.md)
+- [Box API and relationship examples](doc/BOXES.md)
+- [Page-layout frame decisions](doc/FRAME_CONSTRAINTS.md)
+- [Proposed page-layout integration plan](doc/FRAME_CONSTRAINTS_PLAN.md)
+
+The frame documents describe a separate integration; border/content semantics
+are handled by the page-layout adapter, not by this module's box API.
+
+From the module directory, run `go test ./...` to check the packages and executable
+documentation examples, and `go vet ./...` for static checks.

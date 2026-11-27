@@ -227,7 +227,7 @@ func TestControlsDeterministicSnapshot(t *testing.T) {
 	}
 }
 
-// Draw a cicle with diameter 1 around (2,1). The builder statement returns
+// Draw a circle with radius 1 around (2,1). The builder statement returns
 // a concrete Path and Controls. Type Path actually
 // contains a link to its spline controls (field path.Controls). These controls
 // are initially empty and then used for the call to FindHobbyControls(...),
