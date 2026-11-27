@@ -1,6 +1,6 @@
 # Overview of `arithm/polyn`
 
-Inventory date: 2026-11-27. Updated after implementation of the box API and
+Inventory date: 2026-11-27. Updated after implementation of the point and box APIs and
 dependency-propagation fix.
 
 `polyn` provides sparse expressions and an incremental solver for systems of
@@ -12,7 +12,8 @@ require additional machinery.
 This document records a source and test inventory and subsequent implementation
 findings, not a complete correctness or numerical-stability audit. No changes
 accompanied the initial scan; the later box implementation and solver fix are
-described below and in [BOXES.md](BOXES.md).
+described below and in [BOXES.md](BOXES.md). Shared scalar expressions, symbolic
+points, and variable reservation are documented in [POINTS.md](POINTS.md).
 
 ## Module inventory
 
@@ -22,7 +23,7 @@ dependencies are `schuko` for tracing and `testify` for testing.
 | Package | Purpose | Main sources |
 | --- | --- | --- |
 | `arithm` | Numeric tolerance helpers, 2D points, affine transformations | [arithm.go](../arithm.go) |
-| `polyn` | Sparse expressions and incremental linear-equation solving | [polyn.go](../polyn/polyn.go), [lineq.go](../polyn/lineq.go) |
+| `polyn` | Shared expressions, symbolic points, and incremental linear-equation solving | [polyn.go](../polyn/polyn.go), [lineq.go](../polyn/lineq.go), [expr.go](../polyn/expr.go), [point.go](../polyn/point.go) |
 | `boxeq` | Axis-aligned boxes, fluent linear constraints, and numeric geometry extraction | [box.go](../boxeq/box.go), [constraints.go](../boxeq/constraints.go) |
 | `jhobby` | Hobby spline interpolation and path construction | [doc.go](../jhobby/doc.go), [solver.go](../jhobby/solver.go) |
 
@@ -121,10 +122,11 @@ identifies variables that have gone out of scope. Clients can retain callback
 results or query individual solved variables through `Value(id) (float64, bool)`.
 The boolean distinguishes an unknown variable from a solved zero.
 
-`NextVariableID()` reports the next ID above all IDs submitted to that solver,
+`NextVariableID()` reports the next ID above all IDs reserved or submitted to that solver,
 or zero when the positive `int` range is exhausted. It is a query, not a
-reservation. Clients assign IDs and submit equations sequentially; `boxeq`
-handles this for boxes. Index tracking is solver-local and observes raw input
+reservation. `ReserveVariables(n)` advances the mark without submitting equations;
+`NewPoint` uses it to reserve two independent unknown coordinates. Boxes still
+introduce their IDs through alignment equations. Index tracking is solver-local and observes raw input
 before simplification, including all equations in a failing batch. See
 [BOXES.md](BOXES.md#solver-local-index-tracking) for the allocation contract.
 

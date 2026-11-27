@@ -6,7 +6,7 @@ typesetting and graphics. The module requires Go 1.25.
 | Package | Use it for |
 | --- | --- |
 | [`arithm`](#points-and-transformations) | Points, vectors, affine transforms, and numeric tolerance helpers |
-| [`polyn`](polyn/README.md) | Sparse linear expressions and incremental systems of linear equations |
+| [`polyn`](polyn/README.md) | Shared expressions, symbolic points, and incremental linear equations |
 | [`boxeq`](boxeq/README.md) | Symbolic rectangles, fluent equalities, and solved rectangle extraction |
 | [`jhobby`](jhobby/README.md) | Paths and cubic Bézier controls calculated by Hobby interpolation |
 
@@ -82,6 +82,7 @@ it does not return an error value.
 
 - [Linear solver overview and dependency propagation](doc/POLYN_OVERVIEW.md)
 - [Box API and relationship examples](doc/BOXES.md)
+- [Point API and shared expression contracts](doc/POINTS.md)
 - [Page-layout frame decisions](doc/FRAME_CONSTRAINTS.md)
 - [Proposed page-layout integration plan](doc/FRAME_CONSTRAINTS_PLAN.md)
 

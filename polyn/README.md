@@ -4,6 +4,8 @@
 and solves systems of linear equalities incrementally. Submit relationships as
 they become available, then query variables that have become numerically known.
 An incomplete but consistent system is a valid intermediate state.
+For coordinate pairs, `NewPoint` and fluent point constraints connect this
+solver directly to numeric `arithm.Pair` values and `boxeq` corners.
 
 ## Solve a system incrementally
 
@@ -115,16 +117,73 @@ This is floating-point solving, not exact algebra.
 
 `NewLinEqSolver` initializes an independent solver with its own ID namespace;
 the zero value is not ready for use. `NextVariableID()` returns the first ID above
-the largest positive key submitted so far, initially 1. It is a query, not a
-reservation: repeated calls return the same ID until equations introduce more
-variables. Choose a range locally, submit equations containing it, then request
-the next range.
+the largest positive key reserved or submitted so far, initially 1. It is a query,
+not a reservation: repeated calls return the same ID until the mark advances.
+`ReserveVariables(n)` reserves a consecutive range without adding equations;
+it returns the first ID. Nonpositive counts or insufficient remaining IDs fail
+without changing the mark. Successful reservations are never reclaimed.
+`NewPoint` uses this facility to introduce two independent unknown coordinates.
 
 Raw IDs count even when their coefficients are zero or their equations fail.
 `AddEqs` observes IDs in the whole batch before processing its first equation.
 IDs are never reused after cleanup; exhaustion of the positive `int` range is
 reported as zero. Selection and submission, as well as other access to a solver,
 must be sequential.
+
+## Symbolic points
+
+`NewPoint(s)` returns a `Point` value with X and Y expressions. Relationships can
+precede numeric positions, using the same solver for all related points:
+
+```go
+p, err := polyn.NewPoint(s)
+if err != nil {
+    return err
+}
+q, err := polyn.NewPoint(s)
+if err != nil {
+    return err
+}
+if err := p.Constrain().Equal(q.Shifted(arithm.P(12, 5))).Err(); err != nil {
+    return err
+}
+if err := q.Constrain().At(arithm.P(88, 30)).Err(); err != nil {
+    return err
+}
+position, err := p.Geometry() // arithm.Pair (100,35), when err is nil
+```
+
+`Shifted`, `Add`, `Subtract`, `Scaled`, and `Transformed` construct new point
+expressions without allocating IDs or submitting equations. `Transformed`
+accepts nine finite row-major matrix entries with last row exactly `[0,0,1]`
+and captures their values immediately. `p.Add(q).Scaled(0.5)` is a midpoint;
+derived points can also start constraint chains.
+
+`PointConstraints` is exported. `At(arithm.Pair)` and `Equal(Point)` submit two
+equalities; `X(Expr)` and `Y(Expr)` constrain individual coordinates. Every
+operation validates all its inputs before submission and executes immediately.
+`Err()` retains the first error, and subsequent operations are skipped. Earlier
+equations are not rolled back. A fresh chain has independent error state.
+
+`Geometry()` returns a detached numeric pair, or a zero result and an error.
+Use `errors.Is(err, polyn.ErrIncompletePoint)` for unresolved coordinates.
+`p.X.Value()` and `p.Y.Value()` support partial lookup. Evaluation only uses
+numerically solved variables; it does not infer the value of a compound
+expression from unresolved dependencies. Constant points can be constructed as
+`polyn.Point{X: polyn.Const(x), Y: polyn.Const(y)}` and extracted without a solver,
+but cannot start a chain themselves (`ErrUnboundPoint`).
+
+The scalar `Expr` layer supplies `Const`, `Add`, `Subtract`, `Plus`, `Minus`,
+`Times`, and `Value`. Unlike `Polynomial`, it exposes no mutating map operations.
+`s.Variable(id)` references an ID within the reserved/observed range without
+claiming new IDs. `s.AddEqualities([2]polyn.Expr{lhs, rhs}, ...)` validates a whole
+operation and submits fresh polynomials. `InvalidExpr(err)` lets adapters retain
+their own validation errors. Cross-solver expressions are rejected even after
+scaling to zero. NaN and infinity are rejected by this layer.
+
+`boxeq.Expr` and `boxeq.Point` alias these shared types, so a box corner can be
+used directly in a point relationship. See [POINTS.md](../doc/POINTS.md) for
+ownership, reservation, errors, and integration details.
 
 ## Optional names and notifications
 

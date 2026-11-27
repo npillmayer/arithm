@@ -13,6 +13,14 @@ var (
 	ErrEmptyEquationList = errors.New("empty list of equations")
 	// ErrInconsistentEquation indicates an equation reduced to 0 = c with c != 0.
 	ErrInconsistentEquation = errors.New("inconsistent equation")
+	// ErrNilSolver indicates that an operation requires a non-nil solver.
+	ErrNilSolver = errors.New("polyn: nil solver")
+	// ErrInvalidSolver indicates a solver not initialized by NewLinEqSolver.
+	ErrInvalidSolver = errors.New("polyn: uninitialized solver")
+	// ErrInvalidVariableCount indicates a nonpositive reservation size.
+	ErrInvalidVariableCount = errors.New("polyn: variable count must be positive")
+	// ErrVariableIDsExhausted indicates insufficient remaining positive int IDs.
+	ErrVariableIDsExhausted = errors.New("polyn: insufficient variable IDs")
 )
 
 /*
@@ -61,7 +69,7 @@ type LinEqSolver struct {
 	solved            SolvedMap        // map x.i => numeric
 	varresolver       VariableResolver // to resolve variable names from term positions
 	showdependencies  bool             // continuously show dependent variables
-	highestVariableID int              // greatest positive ID observed before simplification
+	highestVariableID int              // greatest positive ID reserved or observed before simplification
 }
 
 // NewLinEqSolver creates a new system of linear equations.
@@ -74,8 +82,8 @@ func NewLinEqSolver() *LinEqSolver {
 	return &leq
 }
 
-// NextVariableID returns the first ID above all positive IDs submitted to this
-// solver, or zero if the int range is exhausted. It does not reserve the ID.
+// NextVariableID returns the first ID above all positive IDs reserved or submitted
+// to this solver, or zero if the int range is exhausted. It does not reserve the ID.
 // IDs are never reused, including after failed submissions or capsule cleanup.
 // Index selection and equation insertion require sequential access to a solver.
 func (leq *LinEqSolver) NextVariableID() int {
@@ -83,6 +91,37 @@ func (leq *LinEqSolver) NextVariableID() int {
 		return 0
 	}
 	return leq.highestVariableID + 1
+}
+
+func (leq *LinEqSolver) validate() error {
+	if leq == nil {
+		return ErrNilSolver
+	}
+	if leq.dependents == nil || leq.solved == nil {
+		return ErrInvalidSolver
+	}
+	return nil
+}
+
+// ReserveVariables reserves n consecutive positive IDs and returns the first.
+// It advances the same high-water mark used by AddEq and NextVariableID, without
+// adding equations, solving variables, notifying a resolver, or harvesting
+// capsules. A successful reservation is never reclaimed. A nonpositive count,
+// invalid solver, or exhausted range returns zero and an error without changing
+// the mark. Access to the solver must be sequential.
+func (leq *LinEqSolver) ReserveVariables(n int) (int, error) {
+	if err := leq.validate(); err != nil {
+		return 0, err
+	}
+	if n <= 0 {
+		return 0, ErrInvalidVariableCount
+	}
+	if n > int(^uint(0)>>1)-leq.highestVariableID {
+		return 0, ErrVariableIDsExhausted
+	}
+	first := leq.highestVariableID + 1
+	leq.highestVariableID += n
+	return first, nil
 }
 
 // Value looks up a numerically solved variable. The boolean distinguishes an

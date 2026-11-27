@@ -107,6 +107,22 @@ height relationship `height(b1)=395`. Positions and widths still need enough
 independent equations before complete geometry can be extracted. The
 [box API document](../doc/BOXES.md) and tests include this staged-solving case.
 
+## Shared points
+
+`Expr` and `Point` alias `polyn.Expr` and `polyn.Point`. Standalone points from
+`polyn.NewPoint(s)` share the solver's ID namespace with boxes. For a point `p`
+and box `b` in the same solver, a relationship can be introduced directly:
+
+```go
+err := p.Constrain().Equal(b.Point(2).Shifted(arithm.P(0, 5))).Err()
+```
+
+Corner access reserves no new variables. A corner also supports its own point
+chain, for example `b.Point(0).Constrain().At(arithm.P(10, 20)).Err()`.
+Box methods and rectangle alignment are unchanged. The point chain's `At`
+takes a `Pair`; the box chain's `At(x, y)` still takes two numbers. See
+[POINTS.md](../doc/POINTS.md) for the shared API.
+
 ## Error and lifetime semantics
 
 Operations execute when called. `Err()` only inspects the chain; there is no

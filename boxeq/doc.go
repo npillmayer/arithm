@@ -16,6 +16,10 @@
 // Combine them with Add, Subtract, Plus, Minus, and Times. Expressions can refer
 // to other boxes in the same solver before numeric coordinates are known.
 // Const creates a solver-independent constant.
+// Expr and Point alias the shared polyn types. Standalone points created with
+// polyn.NewPoint can be related directly to box corners; obtaining a corner
+// introduces no variables. A corner also supports point arithmetic and its own
+// PointConstraints chain without changing the box's alignment equations.
 //
 // Box.Constrain starts an exported Constraints chain. Each operation submits its
 // equations immediately. Err reports the chain's first error; subsequent

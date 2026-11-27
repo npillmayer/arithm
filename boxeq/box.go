@@ -32,9 +32,8 @@ type Box struct {
 
 // Point holds symbolic coordinates. Corner order is top-left, top-right,
 // bottom-left, bottom-right (row-major, not perimeter order).
-type Point struct {
-	X, Y Expr
-}
+// It aliases polyn.Point, including its arithmetic, constraint, and extraction methods.
+type Point = polyn.Point
 
 // SolvedBox is a detached snapshot with no references to a solver or variables.
 // Corners are ordered top-left, top-right, bottom-left, bottom-right.
@@ -85,9 +84,9 @@ func (b *Box) Point(i int) Point {
 		err = ErrInvalidPoint
 	}
 	if err != nil {
-		return Point{X: Expr{err: err}, Y: Expr{err: err}}
+		return Point{X: polyn.InvalidExpr(err), Y: polyn.InvalidExpr(err)}
 	}
-	return Point{X: variable(b.solver, b.firstID+2*i), Y: variable(b.solver, b.firstID+2*i+1)}
+	return Point{X: b.solver.Variable(b.firstID + 2*i), Y: b.solver.Variable(b.firstID + 2*i + 1)}
 }
 
 // Left returns the left edge's X coordinate.

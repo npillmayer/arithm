@@ -44,6 +44,8 @@ Each `LinEqSolver` tracks a high-water mark:
 
 - Initially it is zero. ID zero remains reserved for the constant term.
 - Every incoming equation advances it to the greatest positive term ID seen.
+- `ReserveVariables(n)` also advances it, allowing standalone points to obtain
+  IDs before submitting equations. Boxes still rely on their alignment equations.
 - IDs must be inspected before `Zap`, substitution, or elimination can remove
   terms. Ordinary `AddEq` and `AddEqs` calls participate, not just box creation.
 - The mark never decreases, even if a variable is solved or removed through
@@ -382,10 +384,13 @@ survive for subsequent page-layout or rendering work.
 
 ## Implementation boundary
 
-The public additions to `polyn` are solver-local high-water tracking, the
-`NextVariableID` query, and the `Value` accessor. Box construction, alignment
-equations, geometric expressions, immediate fluent chains, and numeric box extraction
-live in `boxeq`.
+`polyn` provides solver-local high-water tracking, `NextVariableID`,
+`ReserveVariables`, and `Value`, plus the shared `Expr` and `Point` types.
+`boxeq.Expr` and `boxeq.Point` are aliases; corner arithmetic and standalone
+points interoperate without conversion or extra variables. Boxes use the shared
+`Variable`, `InvalidExpr`, and `AddEqualities` adapter interface. Box construction,
+alignment, box-specific chains, and `SolvedBox` extraction remain in `boxeq`.
+See [POINTS.md](POINTS.md) for the point API and shared-expression contracts.
 
 Implementation tests also exposed an existing dependency-propagation defect:
 linking symbolic coordinates before assigning numeric values could lose an
@@ -403,5 +408,6 @@ coordinates, resolver callbacks, and detached output. Chain tests check immediat
 effects, first-error retention, skipped operations after failure, independent
 chains, and repeated read-only `Err` inspection.
 
-No reservation API or global modeling context is required. Constraints remain
+Box construction requires no separate reservation or global modeling context.
+Standalone points use the solver-local reservation API. Constraints remain
 linear equalities; the API does not provide inequality solving or rollback.

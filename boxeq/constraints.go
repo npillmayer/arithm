@@ -1,11 +1,5 @@
 package boxeq
 
-import (
-	"fmt"
-
-	"github.com/npillmayer/arithm/polyn"
-)
-
 // Constraints introduces equations immediately into a box's solver and retains
 // the first error on this chain. After an error, further operations are no-ops.
 // Use Box.Constrain to construct it and Err to inspect the result. Successful
@@ -57,29 +51,7 @@ func (c *Constraints) equalities(pairs ...[2]Expr) *Constraints {
 	if c.Err() != nil {
 		return c
 	}
-	eqs := make([]polyn.Polynomial, 0, len(pairs))
-	for _, pair := range pairs {
-		for _, e := range pair {
-			if err := e.validate(); err != nil {
-				c.err = err
-				return c
-			}
-			if e.solver != nil && e.solver != c.box.solver {
-				c.err = ErrDifferentSolvers
-				return c
-			}
-		}
-		// Subtract creates a fresh polynomial for destructive solver submission.
-		eq := pair[0].Subtract(pair[1])
-		if err := eq.validate(); err != nil {
-			c.err = err
-			return c
-		}
-		eqs = append(eqs, eq.poly)
-	}
-	if _, err := c.box.solver.AddEqs(eqs); err != nil {
-		c.err = fmt.Errorf("boxeq: constraints: %w", err)
-	}
+	c.err = c.box.solver.AddEqualities(pairs...)
 	return c
 }
 

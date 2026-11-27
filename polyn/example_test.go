@@ -3,6 +3,7 @@ package polyn_test
 import (
 	"fmt"
 
+	"github.com/npillmayer/arithm"
 	"github.com/npillmayer/arithm/polyn"
 )
 
@@ -36,4 +37,29 @@ func ExampleLinEqSolver() {
 	// x known: false
 	// x: 6 true
 	// y: 4 true
+}
+
+func ExamplePoint() {
+	s := polyn.NewLinEqSolver()
+	p, err := polyn.NewPoint(s)
+	if err != nil {
+		panic(err)
+	}
+	q, err := polyn.NewPoint(s)
+	if err != nil {
+		panic(err)
+	}
+	// Relationships can precede numeric coordinates.
+	if err := p.Constrain().Equal(q.Shifted(arithm.P(12, 5))).Err(); err != nil {
+		panic(err)
+	}
+	if err := q.Constrain().At(arithm.P(88, 30)).Err(); err != nil {
+		panic(err)
+	}
+	position, err := p.Geometry()
+	if err != nil {
+		panic(err)
+	}
+	fmt.Println(position)
+	// Output: (100,35)
 }

@@ -1,5 +1,5 @@
-// Package polyn provides sparse affine linear expressions and incremental
-// solving of systems of linear equalities.
+// Package polyn provides sparse affine linear expressions, symbolic points, and
+// incremental solving of systems of linear equalities.
 //
 // # Expressions and equations
 //
@@ -18,9 +18,25 @@
 // solved values, provides diagnostic names, and identifies disposable variables.
 //
 // NextVariableID queries a solver-local high-water mark; it does not reserve an
-// ID. Submit the new variables before asking again. Each solver requires
+// ID. ReserveVariables allocates consecutive IDs without equations; raw equation
+// submission also advances the mark. Each solver requires
 // sequential access. There are no inequalities, priorities, or optimization
 // objectives.
+//
+// # Symbolic points and shared expressions
+//
+// NewPoint reserves two unknown coordinates. Point arithmetic returns new
+// expressions without allocating variables. Point.Constrain starts an exported
+// PointConstraints chain; At, Equal, X, and Y submit equations immediately, and
+// Err reports the chain's first error. Subsequent operations skip their work
+// after failure. Geometry returns a detached arithm.Pair when both coordinates
+// can be evaluated, or an error such as ErrIncompletePoint.
+//
+// Expr is the immutable scalar layer shared with boxeq. Const creates independent
+// constants, Variable references solver-local IDs, and AddEqualities submits
+// validated expression pairs. Unlike Polynomial, Expr does not expose mutating
+// coefficient operations. Points and expressions from different solvers cannot
+// be combined. Value evaluates numeric terms without reducing dependencies.
 //
 // # Ownership and numeric behavior
 //
