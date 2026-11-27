@@ -47,10 +47,11 @@ type SolvedMap map[int]Polynomial
 // Inspired by Donald E. Knuth's MetaFont, John Hobby's MetaPost and by
 // a Lua project by John D. Ramsdell: http://luaforge.net/projects/lineqpp/
 type LinEqSolver struct {
-	dependents       EquationMap      // dependent variable at position i has dependencies[i]
-	solved           SolvedMap        // map x.i => numeric
-	varresolver      VariableResolver // to resolve variable names from term positions
-	showdependencies bool             // continuously show dependent variables
+	dependents        EquationMap      // dependent variable at position i has dependencies[i]
+	solved            SolvedMap        // map x.i => numeric
+	varresolver       VariableResolver // to resolve variable names from term positions
+	showdependencies  bool             // continuously show dependent variables
+	highestVariableID int              // greatest positive ID observed before simplification
 }
 
 // NewLinEqSolver creates a new system of linear equations.
@@ -61,6 +62,40 @@ func NewLinEqSolver() *LinEqSolver {
 		showdependencies: false,
 	}
 	return &leq
+}
+
+// NextVariableID returns the first ID above all positive IDs submitted to this
+// solver, or zero if the int range is exhausted. It does not reserve the ID.
+// IDs are never reused, including after failed submissions or capsule cleanup.
+// Index selection and equation insertion require sequential access to a solver.
+func (leq *LinEqSolver) NextVariableID() int {
+	if leq.highestVariableID == int(^uint(0)>>1) {
+		return 0
+	}
+	return leq.highestVariableID + 1
+}
+
+// Value looks up a numerically solved variable. The boolean distinguishes an
+// unknown variable from a solved zero. ID zero is the constant term, not a
+// variable; nonpositive and unknown IDs return (0, false).
+func (leq *LinEqSolver) Value(id int) (float64, bool) {
+	if id <= 0 {
+		return 0, false
+	}
+	p, ok := leq.solved[id]
+	if !ok {
+		return 0, false
+	}
+	return p.GetConstantValue(), true
+}
+
+// Observe raw keys before normalization or substitution can remove them.
+func (leq *LinEqSolver) observeVariableIDs(p Polynomial) {
+	for id := range p.terms {
+		if id > leq.highestVariableID {
+			leq.highestVariableID = id
+		}
+	}
 }
 
 // Adapter helper to keep deterministic ascending iteration over equation maps.
@@ -121,6 +156,7 @@ func (leq *LinEqSolver) getSolvedVars() map[int]float64 {
 // Immediately starts to solve the -- possibly incomplete -- system, as
 // far as possible.
 func (leq *LinEqSolver) AddEq(p Polynomial) (*LinEqSolver, error) {
+	leq.observeVariableIDs(p)
 	var err error
 	leq, err = leq.addEq(p, false)
 	if leq.showdependencies {
@@ -130,8 +166,13 @@ func (leq *LinEqSolver) AddEq(p Polynomial) (*LinEqSolver, error) {
 }
 
 // AddEqs adds a set of linear equations to the LEQ system.
-// See AddEq.
+// See AddEq. All supplied variable IDs are observed before processing, even if
+// an equation fails. The batch is not transactional: earlier equations may
+// already have taken effect when an error is returned.
 func (leq *LinEqSolver) AddEqs(plist []Polynomial) (*LinEqSolver, error) {
+	for _, p := range plist {
+		leq.observeVariableIDs(p)
+	}
 	l := len(plist)
 	if l == 0 {
 		T().Errorf("given empty list of equations")
@@ -211,74 +252,39 @@ func (leq *LinEqSolver) addEq(p Polynomial, cont bool) (*LinEqSolver, error) {
 	return leq, nil
 }
 
-// 1st pass of the LEQ algorithm: with a new equation x.i=P(i) walk
-// through all dependent variables x.j=P(j) and substitute P(i) for x.i
-// in every RHS.
-// Return a new set D' of dependent variables.
+// Reduce the incoming equation against the existing dependent variables, then
+// substitute its pivot back into every dependency. The invariant is that each
+// dependent RHS contains only free variables. This prevents losing an existing
+// equation when the new equation initially isolates the same dependent variable.
 func (leq *LinEqSolver) updateDependentVariables(i int, p Polynomial) (EquationMap, error) {
-	D := make(EquationMap) // set up D' of dependents
-	leq.updateDependency(i, p, D)
-	// D -> D'
-	savei := i
-	T().Debugf("---------- subst dep --------------")
-	err := forEachEquationAscending(leq.dependents, func(j int, q Polynomial) error { // iterate over all dependent variables
-		i = savei // restore i
-		tmp, ok := D[i]
-		if !ok {
-			return fmt.Errorf("internal solver state missing dependency for %s", leq.VarString(i))
-		}
-		p = tmp.CopyPolynomial() // get current version of p(i)
-		T().P("op", "substitute").Debugf("(1) p(%s) in %s = %s",
-			leq.VarString(i), leq.VarString(j), leq.PolynString(q))
-		if j == i { // x.j = x.i, i.e. equations with identical LHS
-			k, _ := q.maxCoeff(D)             // start with max (free) coefficient of q(j=i)
-			lhs := NewConstantPolynomial(0.0) // construct LHS as pp
-			lhs.SetTerm(j, -1.0)              // now LHS is { 0 - 1 x.j }
-			q = q.Add(lhs, false)             // move to RHS
-			var err error
-			q, err = leq.activateEquationTowards(k, q) // now  x.k = -1/a.k * p(... x.j ...).
-			if err != nil {
-				return err
-			}
-			j = k // ride the new horse
-		}
-		T().P("op", "substitute").Debugf("(2) p(%s) in %s = %s",
-			leq.VarString(i), leq.VarString(j), leq.PolynString(q))
-		leq.updateDependency(j, q, D) // insert original dependency
-		if !termContains(q, i) && termContains(p, j) {
-			i, j = j, i
-			p, q = q, p
-		}
-		T().P("op", "substitute").Debugf("(3) p(%s) in %s = %s",
-			leq.VarString(i), leq.VarString(j), leq.PolynString(q))
-		if termContains(q, i) {
-			var err error
-			j, q, err = subst(i, p, j, q) // substitute new equation in x.j=q(j)
-			if err != nil {
-				return err
-			}
-			T().P("op", "substitute").Debugf("result: %s = %s", leq.VarString(j), leq.PolynString(q))
-			if j != 0 {
-				leq.updateDependency(j, q, D) // insert substitution result
-			} else { // j has been eliminated from q
-				if coeff, off := q.isOff(); !off {
-					k, _ := q.maxCoeff(D) // find max (free) coefficient of q(k)
-					q, err = leq.activateEquationTowards(k, q)
-					if err != nil {
-						return err
-					}
-					leq.updateDependency(k, q, D) // insert new equation
-				} else if !arithm.Is0(coeff) {
-					return fmt.Errorf("%w: 0 = %s (off by %g)", ErrInconsistentEquation, leq.PolynString(q), coeff)
-				}
-			}
-		}
+	// Recover 0 = p - x.i from the initially activated equation. Preserve i as
+	// the preferred pivot if it remains free after eliminating dependents.
+	row := p.CopyPolynomial().SetTerm(i, -1)
+	D := make(EquationMap, len(leq.dependents)+1)
+	_ = forEachEquationAscending(leq.dependents, func(j int, q Polynomial) error {
+		row = row.substitute(j, q)
+		D[j] = q.CopyPolynomial()
 		return nil
 	})
+	row = row.Zap()
+	if coeff, off := row.isOff(); off {
+		if !arithm.Is0(coeff) {
+			return nil, fmt.Errorf("%w: 0 = %s (off by %g)", ErrInconsistentEquation, leq.PolynString(row), coeff)
+		}
+		return D, nil // redundant equality; retain all existing dependencies
+	}
+	if !termContains(row, i) {
+		i, _ = row.maxCoeff(nil)
+	}
+	pivot, err := leq.activateEquationTowards(i, row)
 	if err != nil {
 		return nil, err
 	}
-	T().Debugf("-----------------------------------")
+	_ = forEachEquationAscending(D, func(j int, q Polynomial) error {
+		D[j] = q.substitute(i, pivot)
+		return nil
+	})
+	D[i] = pivot
 	return D, nil
 }
 
@@ -295,29 +301,6 @@ func solved(p Polynomial) (bool, Polynomial) {
 // Does this polynomial contain x.i ?
 func termContains(p Polynomial, i int) bool {
 	return !arithm.Is0(p.GetCoeffForTerm(i))
-}
-
-// Insert or replace x.i=p(i) in a set of equations.
-func (leq *LinEqSolver) updateDependency(i int, p Polynomial, m map[int]Polynomial) {
-	p = p.CopyPolynomial()
-	//fmt.Printf("inserting x.%d = %v\n", i, p)
-	if q, found := m[i]; found {
-		//fmt.Printf("found     x.%d = %v\n", i, q)
-		if termlength(p) < termlength(q) { // prefer shorter RHS terms
-			varname := leq.VarString(i)
-			T().P("var", varname).Infof("## %s = %s", varname, leq.PolynString(p))
-			m[i] = p // replace equation x.i=p(i)
-		}
-	} else {
-		m[i] = p // insert new equation x.i=p(i)
-	}
-	/*
-		pp, ok := m[i]
-		if !ok {
-			T.Errorf("not found: x.%d", i)
-		}
-		fmt.Printf("now       x.%d = %v\n", i, pp)
-	*/
 }
 
 // Substitute term x.i=p(i) for x.i in q(j). p(i) may contain a.j*x.j,
