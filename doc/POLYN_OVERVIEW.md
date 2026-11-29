@@ -1,7 +1,7 @@
 # Overview of `arithm/polyn`
 
-Inventory date: 2026-11-27. Updated after implementation of the point and box APIs and
-dependency-propagation fix.
+Inventory date: 2026-11-27. Updated after implementation of the point and box APIs,
+dependency-propagation fix, and clone/rebind support (2026-11-29).
 
 `polyn` provides sparse expressions and an incremental solver for systems of
 linear equalities. It preserves symbolic dependencies when a system does not
@@ -270,12 +270,21 @@ README describe this current behavior.
 
 ### Incremental updates and errors
 
-The public API supports adding equations, but not editing or removing named
-constraints, cloning solver state, or rolling back tentative additions.
+The public API supports adding equations and independently cloning solver state,
+but not editing or removing named constraints or rolling back tentative additions.
 `AddEqs` is not transactional: equations accepted before an error remain
 processed. Internal mutation also means callers should not assume that a
-failed addition leaves all previous state untouched; recovery semantics need
-explicit validation before using the solver for speculative layout search.
+failed addition leaves all previous state untouched. For speculative layout
+search, keep an unchanged base and use a new `Clone()` for each trial. Cloning a
+failed trial preserves its current state rather than restoring an earlier one.
+
+`Clone()` deep-copies dependencies, solved values, and variable allocation without
+inheriting resolver callbacks. `Expr.Rebind`, `Point.Rebind`, and `Box.Rebind`
+obtain corresponding handles in the same solver or a direct clone containing the
+referenced IDs at snapshot time. Rebinding changes no equations or IDs. Concurrent
+cloning and rebinding may read an unchanged source; each mutable trial requires
+sequential access. See the [usage example](../polyn/README.md#independent-trials-with-clone-and-rebind)
+and the [clone/rebind contract](FRAME_CONSTRAINTS_PLAN.md#cloning-and-corresponding-handles).
 
 ### Numerical policy
 

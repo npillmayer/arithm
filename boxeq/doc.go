@@ -27,6 +27,22 @@
 // and previously submitted equations remain in effect. There is no Apply step
 // or rollback. These are equalities, not inequalities or assignments.
 //
+// # Independent trials
+//
+// Clone a partially solved base with polyn.LinEqSolver.Clone, then use Box.Rebind
+// for each corresponding box. Rebinding returns a new handle to existing cloned
+// variables; it adds no IDs or alignment equations. NewBox would create another
+// rectangle instead. Rebind accepts the same solver or a direct clone containing
+// the box's complete ID range at copying time. It rejects unrelated solvers and
+// indirect descendants with polyn.ErrDifferentSolvers, and later allocations
+// with polyn.ErrVariableNotInClone. Expressions and points also support Rebind.
+//
+// Start fresh Constraints chains on the rebound boxes. The base and original
+// handles remain unchanged. Concurrent cloning and rebinding for independent
+// trials may read an unchanged source; no involved solver may be mutated during
+// those reads. Independent trials may run concurrently, while operations on
+// each mutable solver require sequential access.
+//
 // # Boxes out
 //
 // Box.Geometry returns a detached SolvedBox once all coordinates are known.
@@ -34,5 +50,5 @@
 // to recognize it. Expr.Value evaluates only numerically known coordinate terms.
 // Neither operation chooses values for free variables. Extracted geometry may
 // have zero or negative dimensions; application-specific validity checks belong
-// to the caller. Solvers and their associated handles require sequential access.
+// to the caller.
 package boxeq

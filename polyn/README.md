@@ -56,7 +56,8 @@ There is no separate `Solve` call. `AddEq` propagates each equation immediately;
 error. `Value(id)` returns `(value, true)` only for a numerically solved variable,
 so a solved zero is distinguishable from an unknown. Free variables are not
 assigned arbitrary values. The solver exposes no equation deletion, reset,
-inequality, or optimization API; use a new instance for an alternative system.
+inequality, or optimization API. Use a new instance for different constraints,
+or `Clone()` to extend an independent copy of an existing system.
 
 ## Construct and combine expressions
 
@@ -106,7 +107,8 @@ recognize it with `errors.Is`. An empty `AddEqs` slice returns
 `ErrEmptyEquationList`. Submission is not transactional: earlier equations in a
 batch remain effective when a later equation fails. A failed submission also
 does not rewind variable-ID tracking. If an entire candidate system must be
-discarded after failure, discard that solver and construct another.
+discarded after failure, discard that solver and create another trial from an
+unchanged base. Cloning a failed trial copies its current state; it is not rollback.
 
 Use finite, sensibly scaled coefficients. `polyn` does not comprehensively
 validate NaN or infinity. Near-zero tests use the absolute tolerance
@@ -127,8 +129,8 @@ without changing the mark. Successful reservations are never reclaimed.
 Raw IDs count even when their coefficients are zero or their equations fail.
 `AddEqs` observes IDs in the whole batch before processing its first equation.
 IDs are never reused after cleanup; exhaustion of the positive `int` range is
-reported as zero. Selection and submission, as well as other access to a solver,
-must be sequential.
+reported as zero. Operations on one mutable solver must be sequential. Concurrent
+cloning and rebinding may read an unchanged base, as described below.
 
 ## Symbolic points
 
@@ -184,6 +186,75 @@ scaling to zero. NaN and infinity are rejected by this layer.
 `boxeq.Expr` and `boxeq.Point` alias these shared types, so a box corner can be
 used directly in a point relationship. See [POINTS.md](../doc/POINTS.md) for
 ownership, reservation, errors, and integration details.
+
+## Independent trials with Clone and Rebind
+
+`Clone()` copies equations, solved values, and allocation state into a new solver.
+Keep permanent relationships in the base and add trial-specific values only to
+its clones:
+
+```go
+base := polyn.NewLinEqSolver()
+p, err := polyn.NewPoint(base)
+if err != nil {
+    panic(err)
+}
+if err := base.AddEqualities([2]polyn.Expr{p.X.Add(p.Y), polyn.Const(10)}); err != nil {
+    panic(err)
+}
+trial, err := base.Clone()
+if err != nil {
+    panic(err)
+}
+trialPoint, err := p.Rebind(trial)
+if err != nil {
+    panic(err)
+}
+if err := trialPoint.Constrain().Y(polyn.Const(4)).Err(); err != nil {
+    panic(err)
+}
+position, err := trialPoint.Geometry()
+if err != nil {
+    panic(err)
+}
+fmt.Println("trial:", position) // trial: (6,4)
+_, known := p.X.Value()
+fmt.Println("base x known:", known) // base x known: false
+```
+
+`Expr.Rebind(target)` and `Point.Rebind(target)` return new handles without
+submitting equations or allocating IDs. For example, a stored expression
+`p.X.Times(2).Plus(3)` can be rebound and evaluated against a clone's values.
+The original handles keep their source solver. Constants remain independent;
+rebinding a constant-only point does not make it a constraint target.
+
+| Destination | Result for a solver-bound handle |
+| --- | --- |
+| The same solver | An equivalent new handle |
+| A direct clone containing every referenced ID at copying time | A handle into that clone |
+| Unrelated solver, sibling, ancestor, or indirect descendant | `ErrDifferentSolvers` |
+| Direct clone taken before a referenced ID was reserved/observed | `ErrVariableNotInClone` |
+
+The snapshot's ID limit is fixed: allocating the same number later in two branches
+does not make those variables correspond. To branch a trial, clone the trial and
+rebind its handles, rather than the original base handles, to that direct clone.
+Ordinary arithmetic still rejects mixed solver instances.
+
+`Clone()` returns nil with `ErrNilSolver` or `ErrInvalidSolver` for an invalid
+receiver. `Rebind()` requires a valid target even for constants and preserves
+source validation errors. A failed expression/point rebind returns its zero value
+and an error recognizable with `errors.Is`, without changing either solver.
+
+The clone has no `VariableResolver`; cloning invokes no callbacks or capsule
+cleanup. Use `SetVariableResolver` explicitly if needed. Already solved values
+remain accessible through `Value` and are not replayed to a newly installed
+resolver. Cloning does not introduce numeric choices for unresolved variables.
+
+Multiple `Clone()` calls, and rebinding for independent trials, may read an
+unchanged source concurrently. Neither operation freezes the source or
+synchronizes writers: do not mutate either involved solver or handle during
+these reads. Independent trials can run concurrently; operations on each mutable
+solver, including ordinary queries, must remain sequential.
 
 ## Optional names and notifications
 

@@ -60,16 +60,21 @@ type SolvedMap map[int]Polynomial
 // results without assigning arbitrary values to free variables.
 //
 // Construct a solver with NewLinEqSolver. Its zero value is not ready for use.
-// Each instance owns its variable IDs and state. Do not copy a solver after use;
-// access to one instance, including queries, must be sequential. There is no
-// public operation to remove equations or reset the system; create a new solver
-// for a different set of constraints.
+// Each instance owns its variable IDs and state. Do not copy a solver by
+// assignment; use Clone for an independent copy. Operations on a mutable solver,
+// including queries, require sequential access. Concurrent Clone calls and
+// rebinding into independent trials may read an unchanged source; neither may
+// overlap mutations of that source. Independent solvers may run concurrently.
+// There is no public operation to remove equations or reset the system.
 type LinEqSolver struct {
 	dependents        EquationMap      // dependent variable at position i has dependencies[i]
 	solved            SolvedMap        // map x.i => numeric
 	varresolver       VariableResolver // to resolve variable names from term positions
 	showdependencies  bool             // continuously show dependent variables
 	highestVariableID int              // greatest positive ID reserved or observed before simplification
+	identity          *solverIdentity  // immutable, unique to this instance
+	cloneSource       *solverIdentity  // immediate source identity, without retaining its solver
+	cloneLimit        int              // source high-water mark at cloning time
 }
 
 // NewLinEqSolver creates a new system of linear equations.
@@ -78,6 +83,7 @@ func NewLinEqSolver() *LinEqSolver {
 		dependents:       make(EquationMap),
 		solved:           make(SolvedMap),
 		showdependencies: false,
+		identity:         new(solverIdentity),
 	}
 	return &leq
 }
@@ -97,7 +103,7 @@ func (leq *LinEqSolver) validate() error {
 	if leq == nil {
 		return ErrNilSolver
 	}
-	if leq.dependents == nil || leq.solved == nil {
+	if leq.dependents == nil || leq.solved == nil || leq.identity == nil {
 		return ErrInvalidSolver
 	}
 	return nil

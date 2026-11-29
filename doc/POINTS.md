@@ -67,8 +67,9 @@ The reservation rules are:
   their handles are discarded before any equation uses them.
 - Reservation and equation submission use one counter. `NextVariableID` returns
   the first ID above both reserved and observed IDs, or zero at exhaustion.
-- All access to a particular solver must be sequential. Different solvers have
-  independent namespaces and can reuse the same numeric IDs.
+- Operations on one mutable solver must be sequential. Concurrent cloning and
+  rebinding may read an unchanged base. Independent solvers can run concurrently
+  and reuse the same numeric IDs.
 
 Existing submission rules remain: `AddEq` and `AddEqs` observe positive raw keys
 before simplification, including zero-coefficient terms and rejected equations.
@@ -87,6 +88,12 @@ no separate reservation. Interleaved construction in a fresh solver gives:
 | Second point | 11–12, reserved | 13 |
 
 ## Shared scalar expressions
+
+`LinEqSolver.Clone()` now copies the equation system and allocation state for an
+independent trial. `Expr.Rebind(target)` and `Point.Rebind(target)` return new
+handles for the same solver or an eligible direct clone; they introduce no
+equations or IDs. The source handles remain unchanged. See the
+[clone/rebind usage and errors](../polyn/README.md#independent-trials-with-clone-and-rebind).
 
 `polyn.Expr` contains private solver, polynomial, and error state. Its arithmetic
 is the shared implementation used by both points and boxes:

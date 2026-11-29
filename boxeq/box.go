@@ -73,6 +73,31 @@ func (b *Box) valid() bool {
 	return b != nil && b.solver != nil && b.firstID > 0
 }
 
+// Rebind returns a new handle to the corresponding eight coordinates in target.
+// The original box is unchanged. No IDs or alignment equations are introduced;
+// use this method, rather than NewBox, after cloning a solver.
+//
+// Target must be this box's solver or its direct clone containing all eight IDs
+// at cloning time. An unrelated solver, sibling, ancestor, or indirect descendant
+// returns polyn.ErrDifferentSolvers; IDs allocated after the snapshot return
+// polyn.ErrVariableNotInClone. Failure returns nil, including ErrInvalidBox for
+// a nil/invalid box and polyn.ErrNilSolver or polyn.ErrInvalidSolver for target.
+// Start fresh Constraints chains on the returned box.
+//
+// Rebinding may read an unchanged source for independent trials, but must not
+// race mutations of either solver. Use each destination solver sequentially.
+func (b *Box) Rebind(target *polyn.LinEqSolver) (*Box, error) {
+	if !b.valid() {
+		return nil, ErrInvalidBox
+	}
+	// The eight IDs form a contiguous range. Checking the last coordinate
+	// verifies the source identity and that the entire box is in the snapshot.
+	if _, err := b.Point(3).Y.Rebind(target); err != nil {
+		return nil, err
+	}
+	return &Box{solver: target, firstID: b.firstID}, nil
+}
+
 // Point returns a symbolic corner, indexed locally from zero to three.
 // Invalid indices produce expressions whose error is retained by a Constraints
 // chain when used, and can be inspected through Err.

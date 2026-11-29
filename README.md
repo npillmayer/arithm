@@ -6,13 +6,18 @@ typesetting and graphics. The module requires Go 1.25.
 | Package | Use it for |
 | --- | --- |
 | [`arithm`](#points-and-transformations) | Points, vectors, affine transforms, and numeric tolerance helpers |
-| [`polyn`](polyn/README.md) | Shared expressions, symbolic points, and incremental linear equations |
+| [`polyn`](polyn/README.md) | Shared expressions, symbolic points, incremental linear equations, and independent solver clones |
 | [`boxeq`](boxeq/README.md) | Symbolic rectangles, fluent equalities, and solved rectangle extraction |
 | [`jhobby`](jhobby/README.md) | Paths and cubic Bézier controls calculated by Hobby interpolation |
 
 Install the module with `go get github.com/npillmayer/arithm`. Import only the
 packages needed by your application. Each package's README explains its public
 API; `go doc` provides the reference documentation.
+
+For independent constraint trials, use `LinEqSolver.Clone()` and rebind the
+expressions, points, or boxes you need with `Rebind(trial)`. See the
+[solver trial example](polyn/README.md#independent-trials-with-clone-and-rebind)
+and [box trial example](boxeq/README.md#clone-a-system-and-rebind-its-boxes).
 
 ## Points and transformations
 

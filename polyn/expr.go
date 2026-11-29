@@ -3,6 +3,7 @@ package polyn
 import (
 	"errors"
 	"fmt"
+	"maps"
 	"math"
 
 	"github.com/npillmayer/arithm"
@@ -18,6 +19,10 @@ var (
 	// ErrInvalidVariableID indicates a nonpositive ID or an ID above the solver's
 	// reserved/observed high-water mark.
 	ErrInvalidVariableID = errors.New("polyn: variable ID outside allocated range")
+	// ErrVariableNotInClone indicates that a referenced ID entered the source
+	// namespace after the target solver was cloned. Later target allocations
+	// with the same numeric ID do not make the variables correspond.
+	ErrVariableNotInClone = errors.New("polyn: variable was not included in clone")
 )
 
 // Expr is an immutable linear expression. Methods construct expressions without
@@ -64,6 +69,49 @@ func (s *LinEqSolver) Variable(id int) Expr {
 	p := NewConstantPolynomial(0)
 	p.SetTerm(id, 1)
 	return Expr{solver: s, poly: p}
+}
+
+// Rebind returns an expression with the same symbolic coefficients in target,
+// without submitting equations, allocating IDs, or changing e or either solver.
+// Constants remain solver-independent, but target must still be initialized.
+// Source values are not substituted and later source equations are not copied.
+//
+// A solver-bound expression can target its own solver or a direct clone whose
+// snapshot includes every referenced ID. Unrelated solvers, siblings, ancestors,
+// and indirect descendants return ErrDifferentSolvers. IDs beyond the clone's
+// captured high-water mark return ErrVariableNotInClone, even if target has since
+// allocated matching numbers. Solver association is checked after cancellation
+// too. For a clone of a clone, rebind the immediate source's expression.
+//
+// Failure returns a zero Expr and an error, including ErrNilSolver or
+// ErrInvalidSolver for target, or the expression's existing validation error.
+// Rebinding may read an unchanged source for independent trials, but must not
+// race mutations of either solver. Use each destination solver sequentially.
+func (e Expr) Rebind(target *LinEqSolver) (Expr, error) {
+	if err := target.validate(); err != nil {
+		return Expr{}, err
+	}
+	if err := e.validate(); err != nil {
+		return Expr{}, err
+	}
+	var solver *LinEqSolver
+	if e.solver != nil {
+		if err := e.solver.validate(); err != nil {
+			return Expr{}, err
+		}
+		if e.solver != target {
+			if target.cloneSource != e.solver.identity {
+				return Expr{}, ErrDifferentSolvers
+			}
+			for _, id := range e.poly.Exponents() {
+				if id > target.cloneLimit {
+					return Expr{}, fmt.Errorf("%w: variable %d", ErrVariableNotInClone, id)
+				}
+			}
+		}
+		solver = target
+	}
+	return Expr{solver: solver, poly: Polynomial{terms: maps.Clone(e.poly.terms)}}, nil
 }
 
 func (e Expr) validate() error {

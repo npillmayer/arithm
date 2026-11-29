@@ -80,6 +80,11 @@ eight IDs and returns `ErrVariableIDsExhausted` if fewer than eight remain.
 
 ## Box construction and automatic alignment
 
+For an independent trial of existing boxes, use `LinEqSolver.Clone()` followed
+by `Box.Rebind(trial)`. Rebinding obtains the same coordinates in an eligible
+direct clone without adding IDs or alignment equations. `NewBox` instead creates
+another rectangle. See the [clone/rebind example and restrictions](../boxeq/README.md#clone-a-system-and-rebind-its-boxes).
+
 ```go
 s := polyn.NewLinEqSolver()
 

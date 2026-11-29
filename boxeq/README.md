@@ -123,6 +123,78 @@ Box methods and rectangle alignment are unchanged. The point chain's `At`
 takes a `Pair`; the box chain's `At(x, y)` still takes two numbers. See
 [POINTS.md](../doc/POINTS.md) for the shared API.
 
+## Clone a system and rebind its boxes
+
+Use `base.Clone()` for an independent trial, then `box.Rebind(trial)` for each
+box you need. Rebinding returns a new handle to the existing cloned coordinates;
+it does not add variables or alignment equations. Calling `NewBox(trial)` would
+introduce another rectangle.
+
+This example keeps both heights unknown in the base and tries two notes heights:
+
+```go
+base := polyn.NewLinEqSolver()
+main, err := boxeq.NewBox(base)
+if err != nil {
+    panic(err)
+}
+notes, err := boxeq.NewBox(base)
+if err != nil {
+    panic(err)
+}
+if err := main.Constrain().At(10, 40).Width(100).Err(); err != nil {
+    panic(err)
+}
+err = notes.Constrain().Left(main.Left()).Right(main.Right()).
+    Bottom(boxeq.Const(640)).Top(main.Bottom().Plus(5)).Err()
+if err != nil {
+    panic(err)
+}
+for _, height := range []float64{85, 145} {
+    trial, err := base.Clone()
+    if err != nil {
+        panic(err)
+    }
+    trialMain, err := main.Rebind(trial)
+    if err != nil {
+        panic(err)
+    }
+    trialNotes, err := notes.Rebind(trial)
+    if err != nil {
+        panic(err)
+    }
+    if err := trialNotes.Constrain().Height(height).Err(); err != nil {
+        panic(err)
+    }
+    geometry, err := trialMain.Geometry()
+    if err != nil {
+        panic(err)
+    }
+    mainHeight := geometry.Corners[2].Y() - geometry.Corners[0].Y()
+    fmt.Printf("notes %.0f -> main %.0f\n", height, mainHeight)
+}
+// notes 85 -> main 510
+// notes 145 -> main 450
+```
+
+The base and its original boxes remain partially solved. A new `Constrain()`
+chain on a rebound box has its own error state. Cloning preserves all equations
+already in the base, so do not fix preferred heights there if trials need to
+choose different ones.
+
+Rebinding accepts the same solver or a **direct clone** containing all eight box
+IDs at the time of copying. Unrelated solvers, sibling clones, ancestors, and
+indirect descendants return `polyn.ErrDifferentSolvers`. To clone a trial again,
+rebind that trial's box handles to the new branch. A box introduced after the
+snapshot returns `polyn.ErrVariableNotInClone`, even if the clone has since
+allocated those numeric IDs for another box.
+
+`Rebind` returns nil and an error on failure. A nil/invalid box reports
+`boxeq.ErrInvalidBox`; a nil/uninitialized target reports `polyn.ErrNilSolver` or
+`polyn.ErrInvalidSolver`. Failure changes neither solver nor the original handle.
+Expressions and corner points also support `Rebind`; the shared rules are in the
+[polyn README](../polyn/README.md#independent-trials-with-clone-and-rebind).
+
 ## Error and lifetime semantics
 
 Operations execute when called. `Err()` only inspects the chain; there is no
@@ -134,7 +206,8 @@ Constraints add equations; they do not assign or replace values. For example,
 adding `Height(20)` after `Height(10)` is a contradiction. Successful earlier
 operations are not rolled back. `At` and `Size` validate both inputs before
 submitting either equation, but a solver error during submission can still leave
-a partial result. Use a new solver when an entire trial must be discarded.
+a partial result. Discard a failed trial and clone an unchanged base for another
+attempt; cloning the failed trial itself does not undo its equations.
 
 Use `errors.Is` to recognize errors such as `ErrDifferentSolvers`,
 `ErrInvalidPoint`, `ErrNonFinite`, or a wrapped `polyn.ErrInconsistentEquation`.
@@ -154,5 +227,8 @@ not reduce symbolic dependencies. A width may therefore be fixed by an equation
 while `b.Width().Value()` still reports unknown because both horizontal endpoints
 remain unresolved.
 
-Access to a solver and its box handles must be sequential. For the underlying
-ID, tolerance, and submission behavior, see the [polyn README](../polyn/README.md).
+Operations on one mutable solver and its handles must be sequential. Concurrent
+cloning and rebinding for independent trials may read an unchanged base; neither
+operation may race mutations of an involved solver. Independent clones can run
+concurrently. Clones do not inherit resolver callbacks. For the underlying ID,
+tolerance, and submission behavior, see the [polyn README](../polyn/README.md).

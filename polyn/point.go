@@ -40,6 +40,33 @@ func NewPoint(s *LinEqSolver) (Point, error) {
 	return Point{X: s.Variable(first), Y: s.Variable(first + 1)}, nil
 }
 
+// Rebind returns corresponding coordinate expressions in target under the
+// same-solver and direct-clone rules of Expr.Rebind. It validates both coordinates
+// before returning a point; a constant-only point remains solver-independent.
+// No equations or IDs are introduced and the original point is unchanged.
+//
+// Failure returns a zero Point and the target or coordinate validation error,
+// including ErrInvalidPoint for uninitialized coordinates, ErrDifferentSolvers,
+// or ErrVariableNotInClone. Rebinding must not race mutations of p or either
+// solver; independent trials may share an unchanged source.
+func (p Point) Rebind(target *LinEqSolver) (Point, error) {
+	if err := target.validate(); err != nil {
+		return Point{}, err
+	}
+	if _, err := p.validate(); err != nil {
+		return Point{}, err
+	}
+	x, err := p.X.Rebind(target)
+	if err != nil {
+		return Point{}, fmt.Errorf("polyn: rebind point X: %w", err)
+	}
+	y, err := p.Y.Rebind(target)
+	if err != nil {
+		return Point{}, fmt.Errorf("polyn: rebind point Y: %w", err)
+	}
+	return Point{X: x, Y: y}, nil
+}
+
 func (p Point) validate() (*LinEqSolver, error) {
 	var s *LinEqSolver
 	for i, e := range [2]Expr{p.X, p.Y} {

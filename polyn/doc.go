@@ -19,7 +19,7 @@
 //
 // NextVariableID queries a solver-local high-water mark; it does not reserve an
 // ID. ReserveVariables allocates consecutive IDs without equations; raw equation
-// submission also advances the mark. Each solver requires
+// submission also advances the mark. Operations on each mutable solver require
 // sequential access. There are no inequalities, priorities, or optimization
 // objectives.
 //
@@ -37,6 +37,23 @@
 // validated expression pairs. Unlike Polynomial, Expr does not expose mutating
 // coefficient operations. Points and expressions from different solvers cannot
 // be combined. Value evaluates numeric terms without reducing dependencies.
+//
+// # Independent trials
+//
+// LinEqSolver.Clone deep-copies equations, solved values, and allocation state,
+// without copying the VariableResolver or invoking callbacks. Keep a reusable
+// base partially solved and add trial-specific requirements only to its clones.
+// Expr.Rebind and Point.Rebind obtain corresponding handles without adding IDs
+// or equations. They accept the same solver or a direct clone containing every
+// referenced ID at the time of copying. An unrelated solver, sibling, ancestor,
+// or indirect descendant returns ErrDifferentSolvers; a later source allocation
+// returns ErrVariableNotInClone even if the target now uses the same number.
+// Rebind returns a new handle and an error; it leaves the original unchanged.
+//
+// Concurrent Clone calls and rebinding for independent trials may read an
+// unchanged source. Neither operation freezes or synchronizes the source, and
+// neither may race mutations of an involved solver or handle. Independent
+// clones can run concurrently; each mutable trial still needs sequential use.
 //
 // # Ownership and numeric behavior
 //
