@@ -4,9 +4,11 @@ Status: planning document, updated 2026-11-29. The agreed direction is optional,
 loader-created template solvers cloned for each trial, separate template shrinking
 directives, and completion from preferred geometry. Default-geometry resolution
 remains in stage 2. The `Clone()` and `Rebind()` APIs below are implemented in
-`arithm`, with regression tests and concurrent-use checks. Loader API details,
-completion order, and fallback policies remain open as identified below. The
-page-layout integration itself has not been implemented as part of this plan.
+`arithm`, with regression tests and concurrent-use checks. Stage 2 now proposes
+a concrete session-based constraint-loader API, its lifecycle, ownership, and
+error semantics. That API remains a proposal; completion order and fallback
+policies also remain open as identified below. The page-layout integration itself
+has not been implemented as part of this plan.
 
 This document turns the design in [FRAME_CONSTRAINTS.md](FRAME_CONSTRAINTS.md)
 into proposed implementation stages. It distinguishes settled requirements,
@@ -242,8 +244,10 @@ Identity and ownership requirements:
 **Proposed ownership implementation:** take an independent snapshot of the
 loader's returned system, including corresponding frame handles, before retaining
 it. This prevents a loader that still holds its construction handles from
-mutating the published base. A plain Go struct copy is not sufficient. Exact
-ownership-transfer and inspection APIs remain open.
+mutating the published base. A plain Go struct copy is not sufficient. Stage 2
+specifies the [proposed snapshot and rebinding protocol](#proposed-ownership-and-cloning-protocol).
+Additional public inspection APIs for preferred geometry remain open; the base
+solver and its boxes are not exposed by catalog inspection.
 
 **Proposed acceptance tests:** preserve fixed-template behavior, validate frame
 associations and template scope, isolate mutable metadata, and distinguish CSS
@@ -274,60 +278,267 @@ constraint-loader. Only the loader's chosen hard values and relationships belong
 to the base. Which variables become algebraically dependent is not a declaration
 of design intent; the equations themselves supply the requirements.
 
-**Proposed API placement:** retain an optional field on the existing
-`LoadOptions`, tentatively named `Constraints`, so `Load` and its file-loading
-wrappers use the same option path. The earlier `FrameConstraints` declaration
-return type is superseded by a returned system and frame associations. Exact Go
-interfaces are open, especially how a template-scoped creation step coordinates
-the previously discussed per-frame loading hook.
+##### Proposed public interfaces
 
-**Proposed invocation protocol:**
+**Decision status:** optional loading, loader-created solvers and boxes, direct
+`boxeq` equations, private bases, and cloning per trial are agreed. The following
+Go interfaces, callback protocol, nil-result conventions, source-view methods,
+snapshot procedure, and diagnostic details are proposals for `pagelayout/template`.
+They are not implemented or newly agreed by documenting them here. The generic
+`arithm` clone/rebind contracts in the next section are already implemented.
 
-1. Begin a template loading session with its source handle and all default frame
-   descriptions. The constraint-loader creates one solver and all frame boxes.
-2. Process each frame in source order, passing its `FrameID` and providing access
-   to the same parsed source, computed defaults, and box lookup. All boxes exist
-   already, so relationships may refer to later frames.
-3. Finish by returning the consistent system and complete frame associations, or
-   a no-constraints result. Validate and take private ownership before publication.
+Extend the existing options path used by `Load` and its file-loading wrappers:
 
-An empty contribution for one frame does not mean that frame is unrelated to
-the system: equations contributed for another frame may refer to it. The
-no-constraints result describes the template as a whole.
+```go
+// Package template; proposed declarations.
+type LoadOptions struct {
+    SourceName  string
+    Stylesheets []Stylesheet
 
-The protocol is a proposal, not an implemented interface. A single template-level
-entry point that performs the frame iteration is another possible API shape.
-The loader runs only during loading, never during catalog inspection, trial
-resolution, or rendering. On failure it need not process remaining frames.
+    // Optional. Nil preserves existing fixed-template behavior.
+    Constraints ConstraintLoader
+}
 
-A nil loader or a no-constraints result uses the existing fixed-template path;
-do not impose a new solver-completeness requirement on that path. Merely having
-a loader configured does not activate flexibility. **Proposed empty-result
-contract:** signal absence explicitly instead of inferring it from equation-map
-sizes. Alignment equations exist for every box, and redundant submitted
-relationships may disappear during simplification.
+type ConstraintLoader interface {
+    BeginTemplate(input ConstraintInput) (ConstraintSession, error)
+}
 
-**Proposed source-handle design:** provide a borrowed, read-only view of the
-original parsed collection, with frame lookup scoped to the current template.
-The view should expose the current template identity, map frame IDs to their
-source elements, support template-scoped HTML-ID lookup, and allow inspection of
-relevant metadata, attributes, text, and source references. This supports
-different notations while avoiding ambiguity when different templates reuse an
-HTML ID. Frame associations use `FrameID`; computed frame descriptions provide
-the preferred geometry without requiring the loader to repeat CSS resolution.
+type ConstraintSession interface {
+    LoadFrame(id FrameID) error
+    Finish() (*ConstraintSystem, error)
+}
 
-Prefer a controlled read-only view over exposing a mutable `*html.Node`; its
-precise traversal and lookup methods remain open. The view is borrowed during
-loading and must not be retained by the catalog or the retained solver snapshot.
-The existing parser already retains original-source mappings, while styling
-uses isolated per-template clones. Do not expose a styling clone as though it
-were the original collection document.
+// ConstraintSystem is the loader's construction result, not the retained base.
+// Loading takes an independent snapshot before retaining it.
+type ConstraintSystem struct {
+    Solver *polyn.LinEqSolver
+    Boxes  map[FrameID]*boxeq.Box
+}
+```
+
+`BeginTemplate` prepares one session for one template. The loader creates its
+solver and all frame boxes with `boxeq.NewBox` before the first `LoadFrame` call.
+It retains the input and its box map in the session, so every frame hook can
+refer to any frame, including one later in source order. Each box constructor
+already submits its alignment equations. `Finish` may add template-wide equations
+and returns the resulting system and associations; it does not complete unknown
+coordinates from preferences.
+
+This proposal retains the per-frame hook while providing a template-wide
+preparation phase. It supersedes the earlier detached `FrameConstraints` return
+type. The cost is a small session interface; a single template-level callback
+that performs its own frame iteration remains an alternative if the per-frame
+hook is not retained.
+
+##### Proposed input and source access
+
+`ConstraintInput` is an opaque, read-only handle supplied by `template`. Its
+accessors use the existing numeric catalog types:
+
+```go
+type ConstraintInput struct {
+    // Unexported fields.
+}
+
+func (in ConstraintInput) TemplateID() string
+func (in ConstraintInput) Page() PageInfo
+
+func (in ConstraintInput) Frames() []FrameInfo
+func (in ConstraintInput) Frame(id FrameID) (FrameInfo, bool)
+func (in ConstraintInput) FrameByHTMLID(id string) (FrameID, bool)
+
+func (in ConstraintInput) Document() SourceNode
+func (in ConstraintInput) TemplateElement() SourceNode
+func (in ConstraintInput) FrameElement(id FrameID) (SourceNode, bool)
+```
+
+`Frames()` returns copied descriptions in source order; `Frame` and `Page` return
+value copies. These are the CSS-derived **preferred** rectangles before constraint
+resolution, not the final resolved defaults. A missing frame lookup returns
+`false`. `FrameByHTMLID` resolves an exact HTML ID only among this template's
+frames. This avoids ambiguity when templates reuse an HTML ID; associations
+always use the existing template-local `FrameID`, not HTML IDs or flow names.
+
+The proposed source wrapper exposes inspection without mutable `*html.Node`
+pointers:
+
+```go
+type SourceNode struct {
+    // Unexported fields.
+}
+
+func (n SourceNode) Name() string
+func (n SourceNode) Attr(name string) (string, bool)
+func (n SourceNode) Text() string
+func (n SourceNode) Children() []SourceNode
+func (n SourceNode) Source() SourceRef
+```
+
+The intended semantics are node names (including document/text node names),
+attribute lookup, textual content, ordered child inspection, and original source
+references. Exact traversal and text conventions should be finalized with this
+source-view API. Returned child slices are independent of the source tree.
+`Document()` exposes the original parsed collection; template and frame element
+accessors refer to that same source, not an isolated styling clone. The view is
+borrowed for loading and must not be retained by the catalog or saved system.
+
+Computed geometry supplies preferences without requiring the loader to repeat
+CSS resolution. Bounds and shrinking directives remain separate template
+metadata; they are not fields of `ConstraintSystem` or an additional equation
+language. The adapter owns their interpretation and enforcement.
 
 This interface does not itself widen the supported HTML or CSS profile. A
 loader may interpret available source information or external configuration,
 but a notation needing currently unsupported markup or CSS declarations needs
 a separate profile decision. In particular, injected interpretation does not
 bypass declaration auditing or introduce automatic external resource loading.
+
+##### Proposed session lifecycle and absence semantics
+
+1. Discover and style the template, validate supported values, and prepare all
+   preferred frame geometry and sizing metadata before invoking the loader.
+   Joint geometry checks for a constrained template apply to its resolved
+   default, as described below.
+2. If `LoadOptions.Constraints` is nil, use the existing fixed-template path.
+   Otherwise call `BeginTemplate(input)` once for this template. An error fails
+   loading; `nil, nil` skips constraints for this template without frame hooks
+   or a `Finish` call.
+3. For a non-nil session, call `LoadFrame(id)` once per frame in source order.
+   All frame boxes must already exist. An error stops this session; remaining
+   frame hooks and `Finish` are not called. `Finish` is not a cleanup hook.
+4. After all frame hooks succeed, call `Finish()` once. An error fails loading;
+   `nil, nil` means no additional constraints for the template. A non-nil result
+   explicitly activates the constrained path and must pass result validation.
+5. Validate and snapshot that result, resolve default geometry on a further
+   clone, and validate the resolved arrangement. Publish the immutable catalog
+   only after the whole collection succeeds.
+
+If a callback returns both a value and an error, the error takes precedence and
+the value is discarded. Callbacks run only during loading, never during catalog
+inspection, trial resolution, or rendering.
+
+A nil loader, or a nil session/final result returned without error, preserves
+the existing fixed geometry and frame-filling behavior, including validation.
+No solver completeness requirement is imposed on that path. An empty contribution
+for one frame does not mean it is unrelated: another frame's equations may refer
+to it. Absence is decided for the template as a whole.
+
+Do not infer absence from equation-map sizes. Alignment equations exist for
+every box, and redundant relationships may disappear during simplification.
+A non-nil result containing only alignment equations still requests constrained
+geometry. A non-nil result with a nil solver is invalid, not an absence signal.
+
+The loader's equations choose the hard geometry. For example, assume `main` and
+`notes` are session boxes, and `mainDefault` and `notesDefault` are their input
+`FrameInfo` values. With horizontal geometry handled separately, a frame hook
+could enter:
+
+```go
+if err := main.Constrain().
+    Top(polyn.Const(float64(mainDefault.BorderBox.Y))).
+    Err(); err != nil {
+    return err
+}
+
+return notes.Constrain().
+    Bottom(polyn.Const(
+        float64(notesDefault.BorderBox.Y) +
+            float64(notesDefault.BorderBox.H),
+    )).
+    Top(main.Bottom().Plus(5)).
+    Err()
+```
+
+This fixes main's top and notes' bottom using preferred geometry while leaving
+their heights for later resolution. It introduces no separate fixed/flexible
+mask or solver unit convention. Preferred heights are not submitted by default.
+
+##### Proposed ownership and cloning protocol
+
+The agreed private-base model requires isolation from loader-held aliases. The
+proposed implementation uses the existing `Clone()` and `Rebind()` operations at
+each ownership boundary:
+
+1. Require exactly the template's frame IDs in `ConstraintSystem.Boxes`, with
+   one valid box per frame belonging to `ConstraintSystem.Solver`. Missing or
+   extra associations, nil/invalid boxes, and a nil/uninitialized solver fail
+   loading. A base with unresolved coordinates is valid at this point.
+2. Call `result.Solver.Clone()` to create the private base. Build a fresh frame
+   map in source order by calling `result.Boxes[id].Rebind(privateBase)`. Successful
+   rebinding into this new direct clone checks that the boxes belong to the
+   returned solver. Matching variable numbers in another solver are insufficient.
+   If any operation fails, discard the partial snapshot and fail loading.
+3. Retain only the cloned solver and newly rebound map as the private base. The
+   result struct, loader-owned map and handles, input source, loader, and session
+   are not retained by the catalog. `Clone()` also omits the variable resolver;
+   loader callbacks do not become callbacks on the base or its trials.
+4. For loading-time default resolution, clone the private base and rebind the
+   **private base's** boxes to that clone. Complete and validate its geometry;
+   publish detached numeric defaults, keeping original preferences separately.
+   The completed default solver is not the base for later page trials.
+5. For each page trial, independently clone the private base and rebind those
+   same base handles. Content-size and preferred-completion equalities affect
+   only that trial. Start fresh constraint chains on its rebound handles.
+
+The ownership sequence is:
+
+```text
+loader system
+    -> private base
+        -> default-resolution clone
+        -> page-trial clone
+        -> another page-trial clone
+```
+
+Every arrow means `Clone()` followed by `Rebind()` from the immediately preceding
+system's handles. Loader handles cannot be rebound directly into default or page
+trials: those are indirect descendants. Branching a trial likewise requires
+rebinding that trial's handles. Use no `NewBox` calls for correspondence, since
+they would allocate additional variables and equations instead.
+
+Copying both equation storage and the association map prevents later mutations
+through loader-held references from changing the saved base. Published catalog
+inspection stays numeric; it exposes neither the mutable base solver nor boxes.
+
+**Proposed loading concurrency contract:** callbacks execute sequentially within
+one load. A caller sharing a loader across concurrent loads is responsible for
+its shared state; the interface provides no implicit synchronization. The loader
+must keep its returned solver, box handles, and map unchanged until that load
+returns, allowing a synchronous snapshot without races. It may subsequently
+modify its own retained construction state without affecting the catalog.
+
+After safe publication, the unchanged private base supports concurrent cloning
+and rebinding for independent trials. Each mutable trial solver is used
+sequentially. These are applications of the implemented clone/rebind guarantees
+below, not new locking or atomic-snapshot guarantees.
+
+##### Proposed loader error semantics
+
+Preserve the existing all-or-nothing `LoadError` contract. Return no catalog on a
+failure and leave previously published catalogs unchanged. Preserve original
+causes through wrapping so callers can use `errors.Is` and `errors.As`.
+
+| Failure | Proposed diagnostic context and handling |
+| --- | --- |
+| `BeginTemplate` or `Finish` returns an error | Attach the current template's `SourceRef`; preserve the callback's cause and discard any returned value. |
+| `LoadFrame(id)` returns an error | Attach that frame's `SourceRef`; preserve the cause and stop the session without calling later hooks. |
+| Invalid solver or frame associations | Report a constraint-result validation failure, with frame context when identifiable and template context otherwise. Missing/extra IDs and nil boxes are not treated as no constraints. |
+| `Clone()` or `Rebind()` fails | Preserve the original `polyn`/`boxeq` error, with frame context for a rebinding failure. Discard the partial snapshot; never repair ownership by allocating replacement boxes. |
+| Default completion or geometry validation fails | Preserve the relevant cause and frame/template context. Report inability to produce a valid default under the chosen completion policy, not proof that all completions are infeasible. |
+
+The underlying clone/rebind errors are [specified below](#errors-and-failure-results).
+New loader diagnostic stage/code names remain to be chosen; this proposal does
+not introduce another set of solver error sentinels.
+
+The loader must propagate every construction or equation-submission error,
+including each fluent chain's `Err()`. A failed submission may have accepted a
+prefix of its equations. The adapter cannot discover an error that the loader
+discarded, and cloning neither repairs nor rolls back that state. Such a session
+must return an error rather than publish its partial system.
+
+Preferred-completion order, recognition of implied dimensions, and alternative
+choices after a failed preference remain separate adapter decisions. They do not
+belong in `Finish`, and this interface alone does not settle them.
 
 #### Cloning and corresponding handles
 
@@ -881,9 +1092,10 @@ The following are not settled by the design note or this plan.
 
 | Question | Proposal or constraint on the decision |
 | --- | --- |
-| What is the exact constraint-loader interface? | The loader creates one solver and its frame boxes per template. Finalize template creation versus per-frame hooks, the returned solver/association type, and the explicit no-constraints result. `LoadOptions.Constraints` is a proposed attachment point. |
-| How much source access does the loader need? | Proposed borrowed read-only view of the original collection, template-scoped frame/HTML-ID lookup, and computed default frame data. Exact methods and notation-specific profile extensions remain open. |
-| How is the saved base protected in the template adapter? | `Clone()` and `Rebind()` are implemented as [specified in stage 2](#cloning-and-corresponding-handles). Take a private snapshot of the loader-owned system and rebind its frame map. Template ownership and safe publication remain to be implemented; concurrent cloning requires an unchanged base and does not synchronize writers. |
+| Adopt the proposed constraint-loader interface? | Stage 2 specifies [`LoadOptions.Constraints`, `ConstraintLoader`, `ConstraintSession`, and `ConstraintSystem`](#proposed-public-interfaces), with `BeginTemplate`, source-ordered `LoadFrame` calls, and `Finish`. Nil sessions/results without errors explicitly select existing fixed-template behavior. These signatures and lifecycle choices remain proposals. |
+| How much source access does the loader need? | Proposed [`ConstraintInput` and `SourceNode` methods](#proposed-input-and-source-access) provide borrowed read-only access to the original collection, template-scoped frame/HTML-ID lookup, and preferred numeric frame data. Finalize source traversal/text conventions and any notation-specific profile extensions. |
+| How is the saved base protected in the template adapter? | The [proposed ownership protocol](#proposed-ownership-and-cloning-protocol) snapshots the loader result with `Clone()` and `Rebind()`, then clones/rebinds the private base for defaults and trials. Generic primitives are implemented; adapter ownership and safe publication remain proposed and unimplemented. Concurrent cloning requires an unchanged base and does not synchronize writers. |
+| Which loader diagnostic stage and codes are exposed? | The [proposed error contract](#proposed-loader-error-semantics) preserves callback and solver causes, attaches template/frame source context, and prevents partial publication. Finalize stable stage/code names within the existing `LoadError` machinery. |
 | In which order are preferred values introduced? | Define frame/axis order and priority among dimensions and positions. Reconsider unresolved geometry after every equation; do not use incidental map or pivot order. |
 | How does completion recognize an already-implied dimension? | Current `Expr.Value()` is insufficient when endpoints remain unknown. Decide on constraint-aware queries or isolated trial choices before implementing completion. |
 | What happens when a preferred completion violates bounds? | Decide alternative completions/backtracking and their limits, both at loading and during page trials. A failed preference is not proof of infeasibility; the policy must preserve truthful `NoFit` outcomes. |
@@ -900,13 +1112,14 @@ The following are not settled by the design note or this plan.
 | How are values converted between the solver and layout APIs? | Respect existing contracts and checked conversion; discuss units separately without imposing them on `boxeq`. |
 | Which numeric failures reject a candidate versus abort the attempt? | Distinguish genuine infeasibility from invalid programs, unsupported behavior, and execution failures. |
 
-For stages 1 and 2, finalize loader ownership and source access, integration of
-clone/rebind support, preferred-completion rules, and the bounds profile before
-implementing the affected behavior. The loader's equations already decide hard geometry; a
-second fixed/flexible mask is not a prerequisite. Default resolution on a clone
-belongs to stage 2. Shrinking-policy details and the finite candidate family must
-be settled before their later integration, while preferred-completion failures
-already need a defined loading-time outcome.
+For stages 1 and 2, review the proposed loader signatures, lifecycle, ownership,
+source access, and diagnostics, and finalize preferred-completion rules and the
+bounds profile before implementing the affected behavior. Documenting the API
+does not settle these proposals. The loader's equations already decide hard
+geometry; a second fixed/flexible mask is not a prerequisite. Default resolution
+on a clone belongs to stage 2. Shrinking-policy details and the finite candidate
+family must be settled before their later integration, while preferred-completion
+failures already need a defined loading-time outcome.
 
 ## 5. Proposed verification and completion criteria
 
@@ -917,6 +1130,17 @@ integration is complete:
 - Constraint loading is optional, deterministic, template-scoped, and performed
   only during loading. A nil or no-constraints result preserves the existing
   frame-filling path; source information and callbacks are not retained.
+- Session tests cover one `BeginTemplate`, source-ordered frame hooks with all
+  boxes available for forward references, and one `Finish` after success. Nil
+  sessions skip frame hooks and `Finish`; frame errors skip subsequent hooks and
+  `Finish`. An error takes precedence over any simultaneously returned value.
+- Nil loaders and successful nil session/result returns follow the unchanged
+  fixed-template path. A non-nil alignment-only system takes the constrained
+  path; a non-nil result with a nil solver is rejected.
+- Result validation rejects missing/extra frame IDs, invalid solvers or boxes,
+  and boxes associated with the wrong solver. Frame lookup stays template-local
+  when templates reuse HTML IDs. Source views refer to the original collection,
+  not a styling clone; copied input metadata cannot mutate loading state.
 - The saved base may be underdetermined; the published default geometry must be
   complete and valid. Resolve the default on a clone without fixing its preferred
   dimensions in the base.
@@ -924,6 +1148,11 @@ integration is complete:
   identities while isolating dependent maps, solved maps, allocations, and any
   mutable callback state. Neither loader-held aliases nor one trial can alter
   the saved template or another trial.
+- Adapter tests exercise loader system to private base to default/trial clones,
+  rebinding from the immediate source at each step. Mutating loader-held solver,
+  box, or map references after loading cannot affect the catalog; modifying a
+  default clone cannot fix preferences in the base. Loader resolvers are absent
+  from snapshots and trials.
 - Direct-clone and snapshot-ID checks prevent accidental correspondence between
   branch-local variables with the same number. Rebinding adds no equations or
   variable IDs and has the specified failure results and error identities.
@@ -937,6 +1166,10 @@ integration is complete:
   completion is not reported as exhaustive infeasibility.
 - Loader, cloning, and completion failures preserve diagnostic causes and publish
   no partial catalog or page.
+- Callback failures carry the specified template/frame source context and remain
+  discoverable with `errors.Is` and `errors.As`; clone/rebind failures retain
+  their original errors. Partial construction or snapshot failures leave no
+  published result and do not change an earlier catalog.
 - Border/padding offsets are accounted for exactly once.
 - Coupled heights solve when relationships precede individual dimensions. Two
   independent trials can shrink notes differently from the same saved base.
