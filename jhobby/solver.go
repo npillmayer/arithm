@@ -231,6 +231,6 @@ func setControls(path *pathPartial, theta []float64, controls *Controls) *Contro
 		controls.SetPostControl(i%n, path.Z(i)+p2)
 		controls.SetPreControl((i+1)%n, path.Z(i+1)-p3)
 	}
-	tracer().Infof(asStringPartial(path, controls))
+	tracer().Infof("%s", asStringPartial(path, controls))
 	return controls
 }

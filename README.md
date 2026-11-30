@@ -1,7 +1,7 @@
 # arithm
 
 `github.com/npillmayer/arithm` provides geometry and linear arithmetic for
-typesetting and graphics. The module requires Go 1.25.
+typesetting and graphics. The module requires Go 1.27.4.
 
 | Package | Use it for |
 | --- | --- |
@@ -82,6 +82,37 @@ The `Pair` transformation methods normalize near-zero coordinates. `AT.Transform
 does not, so call `.Zap()` explicitly when needed. `P` accepts coordinates without
 validation. `C2P` logs an error and returns `(0,0)` for a complex NaN or infinity;
 it does not return an error value.
+
+## Tracing
+
+Tracing uses the `schuko/tracing` facade. The application installs a
+`tracing.TraceSelector`; without one, tracing is silent. Package calls select
+their tracer dynamically, so configuration can be installed after package
+initialization.
+
+| Package | Selector key |
+| --- | --- |
+| `arithm` | `arithm` |
+| `polyn` (also used by `boxeq`) | `equations` |
+| `jhobby` | `graphics` |
+
+For tests, install the testing adapter and clean it up afterward:
+
+```go
+teardown := gotestingadapter.QuickConfig(t, "equations")
+defer teardown()
+```
+
+Import `github.com/npillmayer/schuko/tracing/gotestingadapter` for this helper.
+It installs the selector and enables debug tracing. The deprecated
+`RedirectTracing` helper does not install a selector. Configuration and teardown
+are global: tests using this setup must not run in parallel, and logging
+goroutines must finish before teardown.
+
+The module pins its `schuko` dependency in `go.mod`. To test changes in the sibling
+checkout, use a Go workspace containing both modules; ordinary module-mode tests
+use the pinned version. The workspace toolchain must satisfy both modules' Go
+requirements.
 
 ## Further reading
 

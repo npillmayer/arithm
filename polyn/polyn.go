@@ -18,7 +18,6 @@ import (
 	"sort"
 
 	"github.com/npillmayer/arithm"
-	"github.com/npillmayer/schuko/gtrace"
 	"github.com/npillmayer/schuko/tracing"
 )
 
@@ -31,7 +30,7 @@ var (
 
 // T traces to the equations tracer.
 func T() tracing.Trace {
-	return gtrace.EquationsTracer
+	return tracing.Select("equations")
 }
 
 // X describes the term C*x.I for New. I must be a positive variable ID;

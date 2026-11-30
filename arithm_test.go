@@ -12,7 +12,7 @@ import (
 // var seven dec.Decimal
 
 func TestNumericBasic(t *testing.T) {
-	teardown := gotestingadapter.RedirectTracing(t)
+	teardown := gotestingadapter.QuickConfig(t, "arithm")
 	defer teardown()
 	a := 0.000000008
 	if !Is0(a) {
@@ -21,7 +21,7 @@ func TestNumericBasic(t *testing.T) {
 }
 
 func TestPairBasic(t *testing.T) {
-	teardown := gotestingadapter.RedirectTracing(t)
+	teardown := gotestingadapter.QuickConfig(t, "arithm")
 	defer teardown()
 	p := P(3, 2)
 	q := P(-3, -2)
@@ -32,7 +32,7 @@ func TestPairBasic(t *testing.T) {
 }
 
 func TestTranslation(t *testing.T) {
-	teardown := gotestingadapter.RedirectTracing(t)
+	teardown := gotestingadapter.QuickConfig(t, "arithm")
 	defer teardown()
 	if !P(1, 1).Shifted(P(-1, -1)).IsOrigin() {
 		t.Errorf("Expected (1,1) shifted (-1,-1) to be origin, is not")

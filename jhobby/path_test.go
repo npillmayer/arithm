@@ -38,7 +38,7 @@ func testpath() (*Path, *Controls) {
 }
 
 func TestSliceEnlargement(t *testing.T) {
-	teardown := gotestingadapter.RedirectTracing(t)
+	teardown := gotestingadapter.QuickConfig(t, "graphics")
 	defer teardown()
 	arr := make([]arithm.Pair, 0)
 	arr = extendC(arr, 3, 2+1i)
@@ -49,7 +49,7 @@ func TestSliceEnlargement(t *testing.T) {
 }
 
 func TestCreatePath(t *testing.T) {
-	teardown := gotestingadapter.RedirectTracing(t)
+	teardown := gotestingadapter.QuickConfig(t, "graphics")
 	defer teardown()
 	path, _ := testpath()
 	if path.N() != 3 {
@@ -58,7 +58,7 @@ func TestCreatePath(t *testing.T) {
 }
 
 func TestAsStringSnapshots(t *testing.T) {
-	teardown := gotestingadapter.RedirectTracing(t)
+	teardown := gotestingadapter.QuickConfig(t, "graphics")
 	defer teardown()
 	openPath := Nullpath().
 		Knot(arithm.P(1, 1)).Curve().
@@ -78,7 +78,7 @@ func TestAsStringSnapshots(t *testing.T) {
 }
 
 func TestPadding(t *testing.T) {
-	teardown := gotestingadapter.RedirectTracing(t)
+	teardown := gotestingadapter.QuickConfig(t, "graphics")
 	defer teardown()
 	path, _ := testpath()
 	path.cycle = true
@@ -88,7 +88,7 @@ func TestPadding(t *testing.T) {
 }
 
 func TestSetTension(t *testing.T) {
-	teardown := gotestingadapter.RedirectTracing(t)
+	teardown := gotestingadapter.QuickConfig(t, "graphics")
 	defer teardown()
 	path := Nullpath().Knot(arithm.P(1, 1)).TensionCurve(1.0, 2.0).Cycle()
 	if path.PostTension(0) < 0.99 {
@@ -100,7 +100,7 @@ func TestSetTension(t *testing.T) {
 }
 
 func TestDir(t *testing.T) {
-	teardown := gotestingadapter.RedirectTracing(t)
+	teardown := gotestingadapter.QuickConfig(t, "graphics")
 	defer teardown()
 	path := Nullpath().DirKnot(arithm.P(1, 1), arithm.P(1, 0)).End()
 	t.Logf("dir(0) = %g\n", path.PostDir(0))
@@ -111,7 +111,7 @@ func TestDir(t *testing.T) {
 
 /*
 func TestCurl(t *testing.T) {
-	teardown := gotestingadapter.RedirectTracing(t)
+	teardown := gotestingadapter.QuickConfig(t, "graphics")
 	defer teardown()
 	path := Nullpath().Knot(arithm.P(1, 1)).Line().Cycle()
 	t.Logf("curl(0) = %g\n", path.PostCurl(0))
@@ -122,7 +122,7 @@ func TestCurl(t *testing.T) {
 */
 
 func TestDelta(t *testing.T) {
-	teardown := gotestingadapter.RedirectTracing(t)
+	teardown := gotestingadapter.QuickConfig(t, "graphics")
 	defer teardown()
 	path, _ := testpath()
 	delta1 := delta(path, 1)
@@ -133,7 +133,7 @@ func TestDelta(t *testing.T) {
 }
 
 func TestD(t *testing.T) {
-	teardown := gotestingadapter.RedirectTracing(t)
+	teardown := gotestingadapter.QuickConfig(t, "graphics")
 	defer teardown()
 	path, _ := testpath()
 	d := d(path, 2)
@@ -144,7 +144,7 @@ func TestD(t *testing.T) {
 }
 
 func TestPsi(t *testing.T) {
-	teardown := gotestingadapter.RedirectTracing(t)
+	teardown := gotestingadapter.QuickConfig(t, "graphics")
 	defer teardown()
 	path, _ := testpath()
 	psi := psi(path, 1)
@@ -155,7 +155,7 @@ func TestPsi(t *testing.T) {
 }
 
 func TestPsiCycle(t *testing.T) {
-	teardown := gotestingadapter.RedirectTracing(t)
+	teardown := gotestingadapter.QuickConfig(t, "graphics")
 	defer teardown()
 	path, _ := testpath()
 	path.cycle = true
@@ -167,7 +167,7 @@ func TestPsiCycle(t *testing.T) {
 }
 
 func TestPsiCyclePadding(t *testing.T) {
-	teardown := gotestingadapter.RedirectTracing(t)
+	teardown := gotestingadapter.QuickConfig(t, "graphics")
 	defer teardown()
 	path, _ := testpath()
 	path.cycle = true
@@ -184,7 +184,7 @@ func TestPsiCyclePadding(t *testing.T) {
 }
 
 func TestOpen(t *testing.T) {
-	teardown := gotestingadapter.RedirectTracing(t)
+	teardown := gotestingadapter.QuickConfig(t, "graphics")
 	defer teardown()
 	path, controls := testpath()
 	t.Log(AsString(path, nil))
@@ -193,7 +193,7 @@ func TestOpen(t *testing.T) {
 }
 
 func TestCycle(t *testing.T) {
-	teardown := gotestingadapter.RedirectTracing(t)
+	teardown := gotestingadapter.QuickConfig(t, "graphics")
 	defer teardown()
 	p, _ := testpath()
 	path := p.Knot(arithm.P(2, 0)).Curve().Cycle()
@@ -204,7 +204,7 @@ func TestCycle(t *testing.T) {
 }
 
 func TestControlsDeterministicSnapshot(t *testing.T) {
-	teardown := gotestingadapter.RedirectTracing(t)
+	teardown := gotestingadapter.QuickConfig(t, "graphics")
 	defer teardown()
 	path := Nullpath().
 		Knot(arithm.P(1, 1)).Curve().
@@ -259,7 +259,7 @@ func ExampleControls_usage() {
 }
 
 func TestSegmentProjection(t *testing.T) {
-	teardown := gotestingadapter.RedirectTracing(t)
+	teardown := gotestingadapter.QuickConfig(t, "graphics")
 	defer teardown()
 	path := Nullpath().Knot(arithm.P(1, 1)).Curve().Knot(arithm.P(2, 2)).Curve().Knot(arithm.P(3, 1)).End()
 	seg := makePathSegment(path, 0, 1)
@@ -270,7 +270,7 @@ func TestSegmentProjection(t *testing.T) {
 
 /*
 func TestSegments(t *testing.T) {
-	teardown := gotestingadapter.RedirectTracing(t)
+	teardown := gotestingadapter.QuickConfig(t, "graphics")
 	defer teardown()
 	path := Nullpath().Knot(arithm.P(0, 0)).Curve().Knot(arithm.P(0, 3)).Curve().
 		Knot(arithm.P(5, 3)).Line().DirKnot(arithm.P(3, -1), arithm.P(0, -1)).Curve().Cycle()
@@ -282,7 +282,7 @@ func TestSegments(t *testing.T) {
 */
 
 func TestSegmentsSplitBaseline(t *testing.T) {
-	teardown := gotestingadapter.RedirectTracing(t)
+	teardown := gotestingadapter.QuickConfig(t, "graphics")
 	defer teardown()
 	path := Nullpath().
 		Knot(arithm.P(0, 0)).Curve().
@@ -311,7 +311,7 @@ func TestSegmentsSplitBaseline(t *testing.T) {
 }
 
 func TestSegmentedPath(t *testing.T) {
-	teardown := gotestingadapter.RedirectTracing(t)
+	teardown := gotestingadapter.QuickConfig(t, "graphics")
 	defer teardown()
 	tracer().SetTraceLevel(tracing.LevelInfo)
 	path := Nullpath().Knot(arithm.P(1, 1)).Line().Knot(arithm.P(2, 2)).Line().Knot(arithm.P(3, 1)).End()
@@ -320,7 +320,7 @@ func TestSegmentedPath(t *testing.T) {
 }
 
 func TestFindHobbyControlsRejectsNilPath(t *testing.T) {
-	teardown := gotestingadapter.RedirectTracing(t)
+	teardown := gotestingadapter.QuickConfig(t, "graphics")
 	defer teardown()
 	_, err := FindHobbyControls(nil, nil)
 	if !errors.Is(err, ErrNilPath) {
@@ -329,7 +329,7 @@ func TestFindHobbyControlsRejectsNilPath(t *testing.T) {
 }
 
 func TestFindHobbyControlsRejectsTooFewKnotsOpen(t *testing.T) {
-	teardown := gotestingadapter.RedirectTracing(t)
+	teardown := gotestingadapter.QuickConfig(t, "graphics")
 	defer teardown()
 	path := Nullpath().Knot(arithm.P(0, 0)).End()
 	_, err := FindHobbyControls(path, path.Controls)
@@ -339,7 +339,7 @@ func TestFindHobbyControlsRejectsTooFewKnotsOpen(t *testing.T) {
 }
 
 func TestFindHobbyControlsRejectsTooFewKnotsCycle(t *testing.T) {
-	teardown := gotestingadapter.RedirectTracing(t)
+	teardown := gotestingadapter.QuickConfig(t, "graphics")
 	defer teardown()
 	path := Nullpath().Knot(arithm.P(0, 0)).Curve().Knot(arithm.P(1, 0)).Curve().Cycle()
 	_, err := FindHobbyControls(path, path.Controls)
@@ -349,7 +349,7 @@ func TestFindHobbyControlsRejectsTooFewKnotsCycle(t *testing.T) {
 }
 
 func TestFindHobbyControlsRejectsDegenerateSegment(t *testing.T) {
-	teardown := gotestingadapter.RedirectTracing(t)
+	teardown := gotestingadapter.QuickConfig(t, "graphics")
 	defer teardown()
 	path := Nullpath().Knot(arithm.P(0, 0)).Curve().Knot(arithm.P(0, 0)).End()
 	_, err := FindHobbyControls(path, path.Controls)
@@ -359,7 +359,7 @@ func TestFindHobbyControlsRejectsDegenerateSegment(t *testing.T) {
 }
 
 func TestFindHobbyControlsRejectsInvalidKnot(t *testing.T) {
-	teardown := gotestingadapter.RedirectTracing(t)
+	teardown := gotestingadapter.QuickConfig(t, "graphics")
 	defer teardown()
 	path := Nullpath().Knot(arithm.P(0, 0)).Curve().Knot(arithm.P(math.NaN(), 0)).End()
 	_, err := FindHobbyControls(path, path.Controls)
@@ -369,7 +369,7 @@ func TestFindHobbyControlsRejectsInvalidKnot(t *testing.T) {
 }
 
 func TestFindHobbyControlsRejectsCycleDuplicateTerminalKnot(t *testing.T) {
-	teardown := gotestingadapter.RedirectTracing(t)
+	teardown := gotestingadapter.QuickConfig(t, "graphics")
 	defer teardown()
 	path := Nullpath().
 		Knot(arithm.P(0, 0)).Curve().
@@ -382,14 +382,14 @@ func TestFindHobbyControlsRejectsCycleDuplicateTerminalKnot(t *testing.T) {
 }
 
 func TestMustFindHobbyControlsPanicsOnInvalidPath(t *testing.T) {
-	teardown := gotestingadapter.RedirectTracing(t)
+	teardown := gotestingadapter.QuickConfig(t, "graphics")
 	defer teardown()
 	path := Nullpath().Knot(arithm.P(0, 0)).End()
 	mustPanic(t, func() { MustFindHobbyControls(path, path.Controls) })
 }
 
 func TestEmptyPathJoinPanics(t *testing.T) {
-	teardown := gotestingadapter.RedirectTracing(t)
+	teardown := gotestingadapter.QuickConfig(t, "graphics")
 	defer teardown()
 	mustPanic(t, func() { Nullpath().Line() })
 	mustPanic(t, func() { Nullpath().Curve() })

@@ -102,7 +102,7 @@ func assertBefore(t *testing.T, s, first, second string) {
 // --- Tests -----------------------------------------------------------------
 
 func TestPolynSimple1(t *testing.T) {
-	teardown := gotestingadapter.RedirectTracing(t)
+	teardown := gotestingadapter.QuickConfig(t, "equations")
 	defer teardown()
 	p := NewConstantPolynomial(1.0)
 	if p.TermCount() != 1 {
@@ -111,7 +111,7 @@ func TestPolynSimple1(t *testing.T) {
 }
 
 func TestPolynSimple2(t *testing.T) {
-	teardown := gotestingadapter.RedirectTracing(t)
+	teardown := gotestingadapter.QuickConfig(t, "equations")
 	defer teardown()
 	p := NewConstantPolynomial(0.5)
 	p.SetTerm(1, 3)
@@ -121,7 +121,7 @@ func TestPolynSimple2(t *testing.T) {
 }
 
 func TestPolynConstant(t *testing.T) {
-	teardown := gotestingadapter.RedirectTracing(t)
+	teardown := gotestingadapter.QuickConfig(t, "equations")
 	defer teardown()
 	p := NewConstantPolynomial(0.5)
 	_, isconst := p.IsConstant()
@@ -136,7 +136,7 @@ func TestPolynConstant(t *testing.T) {
 }
 
 func TestZapPolyn(t *testing.T) {
-	teardown := gotestingadapter.RedirectTracing(t)
+	teardown := gotestingadapter.QuickConfig(t, "equations")
 	defer teardown()
 	p := NewConstantPolynomial(0.5)
 	p.SetTerm(1, 0.0000000005)
@@ -148,7 +148,7 @@ func TestZapPolyn(t *testing.T) {
 }
 
 func TestPolynAdd(t *testing.T) {
-	teardown := gotestingadapter.RedirectTracing(t)
+	teardown := gotestingadapter.QuickConfig(t, "equations")
 	defer teardown()
 	p, _ := New(5, X{1, 1}, X{2, 2})
 	t.Logf("# p  = %s\n", p.String())
@@ -163,7 +163,7 @@ func TestPolynAdd(t *testing.T) {
 }
 
 func TestPolynSubtract(t *testing.T) {
-	teardown := gotestingadapter.RedirectTracing(t)
+	teardown := gotestingadapter.QuickConfig(t, "equations")
 	defer teardown()
 	p, _ := New(10, X{1, 7}, X{2, 2})
 	q, _ := New(4, X{1, 2}, X{3, 9})
@@ -175,7 +175,7 @@ func TestPolynSubtract(t *testing.T) {
 }
 
 func TestPolynMul(t *testing.T) {
-	teardown := gotestingadapter.RedirectTracing(t)
+	teardown := gotestingadapter.QuickConfig(t, "equations")
 	defer teardown()
 	p, _ := New(6, X{1, 4}, X{2, 2})
 	t.Logf("T p  = %s\n", p.String())
@@ -191,7 +191,7 @@ func TestPolynMul(t *testing.T) {
 }
 
 func TestPolynDiv(t *testing.T) {
-	teardown := gotestingadapter.RedirectTracing(t)
+	teardown := gotestingadapter.QuickConfig(t, "equations")
 	defer teardown()
 	p, _ := New(6, X{1, 4}, X{2, 2})
 	t.Logf("T p  = %s\n", p.String())
@@ -208,7 +208,7 @@ func TestPolynDiv(t *testing.T) {
 }
 
 func TestPolynAddDoesNotMutateOperands(t *testing.T) {
-	teardown := gotestingadapter.RedirectTracing(t)
+	teardown := gotestingadapter.QuickConfig(t, "equations")
 	defer teardown()
 	p, _ := New(5, X{1, 1}, X{2, 2})
 	p2, _ := New(4, X{1, 6}, X{5, 4})
@@ -220,7 +220,7 @@ func TestPolynAddDoesNotMutateOperands(t *testing.T) {
 }
 
 func TestPolynMultiplyDoesNotMutateOperands(t *testing.T) {
-	teardown := gotestingadapter.RedirectTracing(t)
+	teardown := gotestingadapter.QuickConfig(t, "equations")
 	defer teardown()
 	p := NewConstantPolynomial(2.0)
 	p2, _ := New(3, X{1, 4}, X{2, -1})
@@ -233,7 +233,7 @@ func TestPolynMultiplyDoesNotMutateOperands(t *testing.T) {
 }
 
 func TestPolynDivideDoesNotMutateDivisor(t *testing.T) {
-	teardown := gotestingadapter.RedirectTracing(t)
+	teardown := gotestingadapter.QuickConfig(t, "equations")
 	defer teardown()
 	p, _ := New(6, X{1, 4}, X{2, 2})
 	div := NewConstantPolynomial(2.0)
@@ -244,7 +244,7 @@ func TestPolynDivideDoesNotMutateDivisor(t *testing.T) {
 }
 
 func TestPolynSubst(t *testing.T) {
-	teardown := gotestingadapter.RedirectTracing(t)
+	teardown := gotestingadapter.QuickConfig(t, "equations")
 	defer teardown()
 	p, _ := New(1, X{1, 10}, X{2, 20})
 	t.Logf("T p  = %s\n", p.String())
@@ -258,7 +258,7 @@ func TestPolynSubst(t *testing.T) {
 }
 
 func TestPolynMaxCoeff(t *testing.T) {
-	teardown := gotestingadapter.RedirectTracing(t)
+	teardown := gotestingadapter.QuickConfig(t, "equations")
 	defer teardown()
 	p, _ := New(1, X{1, 8}, X{2, 2}, X{3, -2})
 	t.Logf("T p  = %s\n", p.String())
@@ -270,7 +270,7 @@ func TestPolynMaxCoeff(t *testing.T) {
 }
 
 func TestPolynMaxCoeffTieBehavior(t *testing.T) {
-	teardown := gotestingadapter.RedirectTracing(t)
+	teardown := gotestingadapter.QuickConfig(t, "equations")
 	defer teardown()
 	p, _ := New(0, X{1, 5}, X{2, -5}, X{4, 5})
 	i, c := p.maxCoeff(nil)
@@ -283,7 +283,7 @@ func TestPolynMaxCoeffTieBehavior(t *testing.T) {
 }
 
 func TestPolynVariableAndValidity(t *testing.T) {
-	teardown := gotestingadapter.RedirectTracing(t)
+	teardown := gotestingadapter.QuickConfig(t, "equations")
 	defer teardown()
 	var zero Polynomial
 	assert.False(t, zero.IsValid())
@@ -298,7 +298,7 @@ func TestPolynVariableAndValidity(t *testing.T) {
 }
 
 func TestArityComparator(t *testing.T) {
-	teardown := gotestingadapter.RedirectTracing(t)
+	teardown := gotestingadapter.QuickConfig(t, "equations")
 	defer teardown()
 	p, _ := New(0, X{1, 1})
 	q, _ := New(0, X{1, 1}, X{2, 1})
@@ -307,7 +307,7 @@ func TestArityComparator(t *testing.T) {
 }
 
 func TestTraceStringVar(t *testing.T) {
-	teardown := gotestingadapter.RedirectTracing(t)
+	teardown := gotestingadapter.QuickConfig(t, "equations")
 	defer teardown()
 	assert.Equal(t, "x.3", TraceStringVar(3, nil))
 	r := newResolver()
@@ -315,7 +315,7 @@ func TestTraceStringVar(t *testing.T) {
 }
 
 func TestTraceStringDeterministicOrdering(t *testing.T) {
-	teardown := gotestingadapter.RedirectTracing(t)
+	teardown := gotestingadapter.QuickConfig(t, "equations")
 	defer teardown()
 	r := newResolver()
 	p, _ := New(0, X{8, 1}, X{2, 1}, X{5, 1})
@@ -325,7 +325,7 @@ func TestTraceStringDeterministicOrdering(t *testing.T) {
 }
 
 func TestSubst1(t *testing.T) {
-	teardown := gotestingadapter.RedirectTracing(t)
+	teardown := gotestingadapter.QuickConfig(t, "equations")
 	defer teardown()
 	p, _ := New(1, X{3, 3})
 	q, _ := New(2, X{1, 3}, X{4, 4}, X{5, 5})
@@ -342,7 +342,7 @@ func TestSubst1(t *testing.T) {
 }
 
 func TestSubst2(t *testing.T) {
-	teardown := gotestingadapter.RedirectTracing(t)
+	teardown := gotestingadapter.QuickConfig(t, "equations")
 	defer teardown()
 	p, _ := New(1, X{3, 3})
 	q, _ := New(2, X{1, 3}, X{3, 4}, X{5, 5})
@@ -359,7 +359,7 @@ func TestSubst2(t *testing.T) {
 }
 
 func TestSubst3(t *testing.T) {
-	teardown := gotestingadapter.RedirectTracing(t)
+	teardown := gotestingadapter.QuickConfig(t, "equations")
 	defer teardown()
 	p, _ := New(1, X{2, 1})
 	q, _ := New(2, X{1, 1}, X{4, 4}, X{5, 5})
@@ -376,7 +376,7 @@ func TestSubst3(t *testing.T) {
 }
 
 func TestNewSolver(t *testing.T) {
-	teardown := gotestingadapter.RedirectTracing(t)
+	teardown := gotestingadapter.QuickConfig(t, "equations")
 	defer teardown()
 	leq := NewLinEqSolver()
 	if leq == nil {
@@ -386,7 +386,7 @@ func TestNewSolver(t *testing.T) {
 }
 
 func TestLinEqAddPolyn(t *testing.T) {
-	teardown := gotestingadapter.RedirectTracing(t)
+	teardown := gotestingadapter.QuickConfig(t, "equations")
 	defer teardown()
 	leq := NewLinEqSolver()
 	r := newResolver()
@@ -400,7 +400,7 @@ func TestLinEqAddPolyn(t *testing.T) {
 }
 
 func TestLinEqAddPolyn2(t *testing.T) {
-	teardown := gotestingadapter.RedirectTracing(t)
+	teardown := gotestingadapter.QuickConfig(t, "equations")
 	defer teardown()
 	leq := NewLinEqSolver()
 	r := newResolver()
@@ -416,7 +416,7 @@ func TestLinEqAddPolyn2(t *testing.T) {
 }
 
 func TestLEQCharacterizationSimpleSystem(t *testing.T) {
-	teardown := gotestingadapter.RedirectTracing(t)
+	teardown := gotestingadapter.QuickConfig(t, "equations")
 	defer teardown()
 	leq := NewLinEqSolver()
 	r := newResolver()
@@ -430,7 +430,7 @@ func TestLEQCharacterizationSimpleSystem(t *testing.T) {
 }
 
 func TestAddEqsAndGetSolvedVars(t *testing.T) {
-	teardown := gotestingadapter.RedirectTracing(t)
+	teardown := gotestingadapter.QuickConfig(t, "equations")
 	defer teardown()
 	leq := NewLinEqSolver()
 	r := newResolver()
@@ -446,7 +446,7 @@ func TestAddEqsAndGetSolvedVars(t *testing.T) {
 }
 
 func TestAddEqsEmptyList(t *testing.T) {
-	teardown := gotestingadapter.RedirectTracing(t)
+	teardown := gotestingadapter.QuickConfig(t, "equations")
 	defer teardown()
 	leq := NewLinEqSolver()
 	_, err := leq.AddEqs(nil)
@@ -454,7 +454,7 @@ func TestAddEqsEmptyList(t *testing.T) {
 }
 
 func TestRetractVariable(t *testing.T) {
-	teardown := gotestingadapter.RedirectTracing(t)
+	teardown := gotestingadapter.QuickConfig(t, "equations")
 	defer teardown()
 	leq := NewLinEqSolver()
 	leq.solved[1] = NewConstantPolynomial(7)
@@ -472,7 +472,7 @@ func TestRetractVariable(t *testing.T) {
 }
 
 func TestHarvestCapsulesAndDump(t *testing.T) {
-	teardown := gotestingadapter.RedirectTracing(t)
+	teardown := gotestingadapter.QuickConfig(t, "equations")
 	defer teardown()
 	leq := NewLinEqSolver()
 	cr := newCapsuleResolver(5, 6)
@@ -496,7 +496,7 @@ func TestHarvestCapsulesAndDump(t *testing.T) {
 }
 
 func TestDumpDeterministicOrdering(t *testing.T) {
-	teardown := gotestingadapter.RedirectTracing(t)
+	teardown := gotestingadapter.QuickConfig(t, "equations")
 	defer teardown()
 	leq := NewLinEqSolver()
 	p2, _ := New(1, X{2, 1})
@@ -514,7 +514,7 @@ func TestDumpDeterministicOrdering(t *testing.T) {
 }
 
 func TestHarvestCapsuleInSolvedGetsRetracted(t *testing.T) {
-	teardown := gotestingadapter.RedirectTracing(t)
+	teardown := gotestingadapter.QuickConfig(t, "equations")
 	defer teardown()
 	leq := NewLinEqSolver()
 	cr := newCapsuleResolver(8)
@@ -526,7 +526,7 @@ func TestHarvestCapsuleInSolvedGetsRetracted(t *testing.T) {
 }
 
 func TestHarvestDoesNotRemoveNonCapsules(t *testing.T) {
-	teardown := gotestingadapter.RedirectTracing(t)
+	teardown := gotestingadapter.QuickConfig(t, "equations")
 	defer teardown()
 	leq := NewLinEqSolver()
 	cr := newCapsuleResolver(9)
@@ -539,7 +539,7 @@ func TestHarvestDoesNotRemoveNonCapsules(t *testing.T) {
 }
 
 func TestLEQ1(t *testing.T) {
-	teardown := gotestingadapter.RedirectTracing(t)
+	teardown := gotestingadapter.QuickConfig(t, "equations")
 	defer teardown()
 	leq := NewLinEqSolver()
 	r := newResolver()
@@ -555,7 +555,7 @@ func TestLEQ1(t *testing.T) {
 }
 
 func TestLEQ2(t *testing.T) {
-	teardown := gotestingadapter.RedirectTracing(t)
+	teardown := gotestingadapter.QuickConfig(t, "equations")
 	defer teardown()
 	leq := NewLinEqSolver()
 	r := newResolver()
@@ -571,7 +571,7 @@ func TestLEQ2(t *testing.T) {
 }
 
 func TestLEQ3(t *testing.T) {
-	teardown := gotestingadapter.RedirectTracing(t)
+	teardown := gotestingadapter.QuickConfig(t, "equations")
 	defer teardown()
 	leq := NewLinEqSolver()
 	r := newResolver()
@@ -585,7 +585,7 @@ func TestLEQ3(t *testing.T) {
 }
 
 func TestLEQ4(t *testing.T) {
-	teardown := gotestingadapter.RedirectTracing(t)
+	teardown := gotestingadapter.QuickConfig(t, "equations")
 	defer teardown()
 	leq := NewLinEqSolver()
 	r := newResolver()
@@ -607,7 +607,7 @@ func TestLEQ4(t *testing.T) {
 }
 
 func TestLEQ5(t *testing.T) {
-	teardown := gotestingadapter.RedirectTracing(t)
+	teardown := gotestingadapter.QuickConfig(t, "equations")
 	defer teardown()
 	leq := NewLinEqSolver()
 	//leq.showdependencies = true
@@ -630,7 +630,7 @@ func TestLEQ5(t *testing.T) {
 // Example for solving linear equations. We use a variable resolver, which
 // maps a numeric value of 0..<n> to lowercase letters 'a'..'z'.
 func TestExampleLinEqSolver_usage(t *testing.T) {
-	teardown := gotestingadapter.RedirectTracing(t)
+	teardown := gotestingadapter.QuickConfig(t, "equations")
 	defer teardown()
 	//func TestExampleLinEqSolver_usage() {
 	leq := NewLinEqSolver()

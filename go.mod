@@ -1,9 +1,9 @@
 module github.com/npillmayer/arithm
 
-go 1.25
+go 1.27.4
 
 require (
-	github.com/npillmayer/schuko v0.2.0-alpha.3
+	github.com/npillmayer/schuko v0.2.0-alpha.3.0.20261128202021-1177733594de
 	github.com/stretchr/testify v1.7.0
 )
 

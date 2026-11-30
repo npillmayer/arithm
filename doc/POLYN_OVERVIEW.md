@@ -17,7 +17,7 @@ points, and variable reservation are documented in [POINTS.md](POINTS.md).
 
 ## Module inventory
 
-The module is `github.com/npillmayer/arithm` and targets Go 1.25. Its direct
+The module is `github.com/npillmayer/arithm` and requires Go 1.27.4. Its direct
 dependencies are `schuko` for tracing and `testify` for testing.
 
 | Package | Purpose | Main sources |
