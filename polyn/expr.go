@@ -5,8 +5,6 @@ import (
 	"fmt"
 	"maps"
 	"math"
-
-	"github.com/npillmayer/arithm"
 )
 
 var (
@@ -38,7 +36,7 @@ type Expr struct {
 func finite(v float64) bool { return !math.IsNaN(v) && !math.IsInf(v, 0) }
 
 // Const constructs a solver-independent numeric expression. NaN and infinity
-// produce an invalid expression whose error is reported when used in a chain.
+// produce an invalid expression whose error is reported by Evaluate or a chain.
 func Const(v float64) Expr {
 	if !finite(v) {
 		return Expr{err: ErrNonFinite}
@@ -181,40 +179,12 @@ func (e Expr) Times(v float64) Expr {
 	return result
 }
 
-// Value evaluates the expression using currently solved coordinates. It returns
-// false if the expression is invalid, nonfinite, or has an unresolved term.
-// It does not assign values to free variables or solve additional equations.
-// In particular, a constrained width can still report false if its endpoint
-// coordinates remain unresolved; this method does not reduce solver dependencies.
+// Value returns Evaluate's value and known flag, suppressing its error.
+// A false result means either remaining freedom or an invalid/nonfinite result;
+// use Evaluate when callers need to distinguish those cases.
 func (e Expr) Value() (float64, bool) {
-	v, known, err := e.evaluate()
+	v, known, err := e.Evaluate()
 	return v, known && err == nil
-}
-
-// Keep unknown terms distinct from invalid/nonfinite results for point extraction.
-func (e Expr) evaluate() (float64, bool, error) {
-	if err := e.validate(); err != nil {
-		return 0, false, err
-	}
-	v := e.poly.GetConstantValue()
-	for _, id := range e.poly.Exponents() {
-		c := e.poly.GetCoeffForTerm(id)
-		if id == 0 || arithm.Is0(c) {
-			continue
-		}
-		value, ok := e.solver.Value(id)
-		if !ok {
-			return 0, false, nil
-		}
-		if !finite(value) {
-			return 0, false, ErrNonFinite
-		}
-		v += c * value
-	}
-	if !finite(v) {
-		return 0, false, ErrNonFinite
-	}
-	return v, true, nil
 }
 
 // AddEqualities immediately submits lhs=rhs for each pair. Every expression,

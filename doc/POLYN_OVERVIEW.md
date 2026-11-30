@@ -1,7 +1,8 @@
 # Overview of `arithm/polyn`
 
 Inventory date: 2026-11-27. Updated after implementation of the point and box APIs,
-dependency-propagation fix, and clone/rebind support (2026-11-29).
+dependency-propagation fix, clone/rebind support (2026-11-29), and dependency-aware
+expression evaluation (2026-11-30).
 
 `polyn` provides sparse expressions and an incremental solver for systems of
 linear equalities. It preserves symbolic dependencies when a system does not
@@ -130,7 +131,23 @@ introduce their IDs through alignment equations. Index tracking is solver-local 
 before simplification, including all equations in a failing batch. See
 [BOXES.md](BOXES.md#solver-local-index-tracking) for the allocation contract.
 
-The solution collector `getSolvedVars` is private. There is no exported
+`Expr.Evaluate() (float64, bool, error)` reduces an expression against solved
+values and dependencies without modifying the solver. For example, if
+`y = x + 55`, evaluating `y - x` returns `(55, true, nil)` while both individual
+coordinates can remain unknown. Remaining free terms return `(0, false, nil)`;
+invalid expressions/associations or nonfinite arithmetic return `(0, false, err)`.
+`Expr.Value()` delegates to this query and suppresses errors. `Point.Geometry()`
+uses the checked evaluator, including for derived points.
+
+The dependency invariant below permits one expansion per referenced dependent.
+Reduction accumulates private coefficients in deterministic variable-ID order,
+checks intermediate products and sums, and invokes no resolver methods or
+equation-submission paths. It uses the existing absolute tolerance for variable
+coefficients and introduces no additional rounding of constants. Concurrent
+evaluations may read an unchanged solver; neither solver mutation nor changes to
+the shared tolerance may overlap them. No variable IDs are allocated.
+
+The solution collector `getSolvedVars` is private. There is still no exported
 structured query for the complete solution, remaining symbolic dependencies,
 free variables, or rank. `Dump` prints solver state for debugging.
 

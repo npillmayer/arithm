@@ -169,14 +169,15 @@ equations are not rolled back. A fresh chain has independent error state.
 
 `Geometry()` returns a detached numeric pair, or a zero result and an error.
 Use `errors.Is(err, polyn.ErrIncompletePoint)` for unresolved coordinates.
-`p.X.Value()` and `p.Y.Value()` support partial lookup. Evaluation only uses
-numerically solved variables; it does not infer the value of a compound
-expression from unresolved dependencies. Constant points can be constructed as
+`p.X.Evaluate()` and `p.Y.Evaluate()` support partial inspection with error
+reporting; `Value()` suppresses the error. Evaluation reduces dependencies, so a
+derived midpoint can be extracted even while its constituent points remain
+unresolved. Constant points can be constructed as
 `polyn.Point{X: polyn.Const(x), Y: polyn.Const(y)}` and extracted without a solver,
 but cannot start a chain themselves (`ErrUnboundPoint`).
 
 The scalar `Expr` layer supplies `Const`, `Add`, `Subtract`, `Plus`, `Minus`,
-`Times`, and `Value`. Unlike `Polynomial`, it exposes no mutating map operations.
+`Times`, `Evaluate`, and `Value`. Unlike `Polynomial`, it exposes no mutating map operations.
 `s.Variable(id)` references an ID within the reserved/observed range without
 claiming new IDs. `s.AddEqualities([2]polyn.Expr{lhs, rhs}, ...)` validates a whole
 operation and submits fresh polynomials. `InvalidExpr(err)` lets adapters retain
@@ -186,6 +187,52 @@ scaling to zero. NaN and infinity are rejected by this layer.
 `boxeq.Expr` and `boxeq.Point` alias these shared types, so a box corner can be
 used directly in a point relationship. See [POINTS.md](../doc/POINTS.md) for
 ownership, reservation, errors, and integration details.
+
+## Inspecting implied values
+
+`Expr.Evaluate() (float64, bool, error)` asks whether the current equations
+determine an expression's value. It substitutes solved values and symbolic
+dependencies, collecting and cancelling the remaining free-variable terms.
+
+```go
+s := polyn.NewLinEqSolver()
+p, err := polyn.NewPoint(s)
+if err != nil {
+    panic(err)
+}
+if err := p.Constrain().Y(p.X.Plus(55)).Err(); err != nil {
+    panic(err)
+}
+value, known, err := p.Y.Subtract(p.X).Evaluate() // 55, true, nil
+_, xKnown := p.X.Value()                        // false
+_, yKnown := p.Y.Value()                        // false
+```
+
+| Result | Meaning |
+| --- | --- |
+| `value, true, nil` | The equations determine a finite value. |
+| `0, false, nil` | Free variables remain after reduction. |
+| `0, false, err` | Invalid expression/solver association or nonfinite arithmetic. |
+
+`Value()` delegates to `Evaluate()` and suppresses errors. It now recognizes
+implied values too; an unknown result is no longer forced merely by unresolved
+constituent variables. `Point.Geometry()` uses the same checked evaluator.
+`LinEqSolver.Value(id)` remains a lookup of an individual solved variable.
+
+Evaluation changes no expression or solver state, allocates no variable IDs,
+and calls no resolver methods. Temporary coefficient storage is private.
+Concurrent evaluations may read an unchanged solver; mutations and changes to
+`arithm.Epsilon` must not overlap those reads. Rebind an expression explicitly to
+query a clone's state. A query inspects retained equations; it does not undo or
+certify earlier failed submissions, or restore harvested capsules.
+
+Arithmetic proceeds in ascending variable-ID order, checking intermediate
+products and sums for NaN/infinity even when another term remains unresolved.
+Variable coefficients within `arithm.Epsilon` are treated as zero, including
+residuals after cancellation. Evaluation does not additionally round constants;
+expression construction and solving retain their existing normalization rules.
+"Known" therefore describes the solver's floating-point model, not exact algebra
+or a guarantee for poorly conditioned systems. No new tolerance is introduced.
 
 ## Independent trials with Clone and Rebind
 

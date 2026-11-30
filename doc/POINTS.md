@@ -104,7 +104,8 @@ is the shared implementation used by both points and boxes:
 | `e.Add(f)`, `e.Subtract(f)` | Combine compatible expressions |
 | `e.Plus(v)`, `e.Minus(v)` | Add or subtract a numeric constant |
 | `e.Times(v)` | Multiply by a numeric constant |
-| `e.Value()` | Evaluate using currently solved numeric variables |
+| `e.Evaluate()` | Reduce solved values and dependencies; distinguish known, undetermined, and error |
+| `e.Value()` | The same evaluation with error suppression |
 
 The zero expression is invalid; use `Const(0)` for a numeric zero. Invalid
 expressions carry errors until submitted or extracted. NaN, infinity, and
@@ -270,13 +271,18 @@ results. A successful `(0,0)` is distinct from the zero result accompanying an
 error. Partial information remains available through `p.X.Value()` and
 `p.Y.Value()`. Constant-only points can be extracted without a solver.
 
-Evaluation retains the current scalar limitation: it uses already-solved
-variable values, without reducing arbitrary expressions against dependencies.
-After imposing `p.X + q.X = 10`, the midpoint's X coordinate is mathematically 5,
-but `p.Add(q).Scaled(0.5).X.Value()` still reports unknown while the constituent
-coordinates remain unresolved. Constraining a derived point does not change
-this extraction rule. A solver query for implied expression values remains a
-separate possible enhancement.
+Evaluation reduces the solver's symbolic dependencies as well as numeric values.
+After imposing `p.X + q.X = 10`, `p.Add(q).Scaled(0.5).X.Evaluate()` returns
+`(5, true, nil)` even when both original coordinates are unresolved. A derived
+point can therefore be extracted independently of its constituent points.
+`Expr.Value()` delegates to this checked query and suppresses its error.
+
+`Evaluate()` returns `(0, false, nil)` when free variables remain, or
+`(0, false, err)` for an invalid expression/solver association or nonfinite
+arithmetic. It assigns no variables and invokes no resolver methods. Concurrent
+queries may read an unchanged solver; solver mutations and changes to the shared
+epsilon must not overlap them. Reduction uses the existing tolerance and checks
+intermediate arithmetic; see the [evaluation contract](../polyn/README.md#inspecting-implied-values).
 
 Numeric pairs contain no solver reference or variable IDs. They can outlive the
 solver, points, boxes, and chains. To release a system, discard its symbolic

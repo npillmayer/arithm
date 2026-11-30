@@ -19,6 +19,11 @@ expressions, points, or boxes you need with `Rebind(trial)`. See the
 [solver trial example](polyn/README.md#independent-trials-with-clone-and-rebind)
 and [box trial example](boxeq/README.md#clone-a-system-and-rebind-its-boxes).
 
+`Expr.Evaluate()` inspects values implied by the current equations, including
+fixed differences between unknown coordinates. It distinguishes a known value,
+remaining freedom, and errors without changing the solver. `Value()` performs
+the same query with error suppression. See [implied-value inspection](polyn/README.md#inspecting-implied-values).
+
 ## Points and transformations
 
 The root package represents points and vectors as `Pair`, a `complex128`-based

@@ -63,8 +63,9 @@ type SolvedMap map[int]Polynomial
 // Each instance owns its variable IDs and state. Do not copy a solver by
 // assignment; use Clone for an independent copy. Operations on a mutable solver,
 // including queries, require sequential access. Concurrent Clone calls and
-// rebinding into independent trials may read an unchanged source; neither may
-// overlap mutations of that source. Independent solvers may run concurrently.
+// rebinding into independent trials, and Expr.Evaluate/Value calls may read an
+// unchanged source; none may overlap mutations of that source. Independent
+// solvers may run concurrently.
 // There is no public operation to remove equations or reset the system.
 type LinEqSolver struct {
 	dependents        EquationMap      // dependent variable at position i has dependencies[i]

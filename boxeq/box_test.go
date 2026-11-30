@@ -20,6 +20,32 @@ func newBox(t *testing.T, s *polyn.LinEqSolver) *boxeq.Box {
 	return b
 }
 
+func TestEvaluateDimensionsBeforePosition(t *testing.T) {
+	s := polyn.NewLinEqSolver()
+	b := newBox(t, s)
+	requireNoError(t, b.Constrain().Size(80, 55))
+	for _, tc := range []struct {
+		e    polyn.Expr
+		want float64
+	}{{b.Width(), 80}, {b.Height(), 55}} {
+		if v, known, err := tc.e.Evaluate(); v != tc.want || !known || err != nil {
+			t.Fatalf("dimension = %g, %t, %v", v, known, err)
+		}
+	}
+	for i := range 4 {
+		for _, e := range []polyn.Expr{b.Point(i).X, b.Point(i).Y} {
+			if v, known, err := e.Evaluate(); v != 0 || known || err != nil {
+				t.Fatalf("position = %g, %t, %v", v, known, err)
+			}
+		}
+	}
+	if _, err := b.Geometry(); !errors.Is(err, boxeq.ErrIncompleteBox) {
+		t.Fatal(err)
+	}
+	requireNoError(t, b.Constrain().At(10, 20))
+	checkRect(t, b, 10, 20, 80, 55)
+}
+
 func requireNoError(t *testing.T, c *boxeq.Constraints) {
 	t.Helper()
 	if err := c.Err(); err != nil {

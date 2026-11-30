@@ -121,3 +121,26 @@ func ExampleExpr_Rebind() {
 	// 11 true
 	// base expression known: false
 }
+
+func ExampleExpr_Evaluate() {
+	s := polyn.NewLinEqSolver()
+	p, err := polyn.NewPoint(s)
+	if err != nil {
+		panic(err)
+	}
+	if err := p.Constrain().Y(p.X.Plus(55)).Err(); err != nil {
+		panic(err)
+	}
+	difference := p.Y.Subtract(p.X)
+	value, known, err := difference.Evaluate()
+	if err != nil {
+		panic(err)
+	}
+	fmt.Println("difference:", value, known)
+	_, xKnown := p.X.Value()
+	_, yKnown := p.Y.Value()
+	fmt.Println("coordinates:", xKnown, yKnown)
+	// Output:
+	// difference: 55 true
+	// coordinates: false false
+}

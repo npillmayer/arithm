@@ -36,7 +36,11 @@
 // constants, Variable references solver-local IDs, and AddEqualities submits
 // validated expression pairs. Unlike Polynomial, Expr does not expose mutating
 // coefficient operations. Points and expressions from different solvers cannot
-// be combined. Value evaluates numeric terms without reducing dependencies.
+// be combined. Expr.Evaluate reduces solved values and symbolic dependencies,
+// returning a value, a known flag, and an error. A fixed difference or midpoint
+// can be known before its constituent coordinates. Expr.Value performs the same
+// evaluation while suppressing errors. Neither query assigns free variables or
+// invokes resolver callbacks; concurrent evaluation may read an unchanged solver.
 //
 // # Independent trials
 //

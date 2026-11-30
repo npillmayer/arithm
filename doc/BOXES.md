@@ -373,9 +373,12 @@ error, rather than partially filled geometry. The system itself may still be
 consistent; additional equations can be submitted before retrying extraction. Low-level
 value lookup supports callers interested in partially solved coordinates.
 `box.Point(i).X.Value()` and the corresponding Y expression return `(value, known)`
-without exposing scalar IDs. `Expr.Value` evaluates only already-solved terms; it
-does not solve an additional symbolic relation. It returns false for invalid or
-nonfinite expressions as well as unresolved terms.
+without exposing scalar IDs. `Expr.Evaluate()` reduces symbolic dependencies as
+well as solved terms, so a fixed width or height can be known before its endpoint
+coordinates. It returns `(value, true, nil)`, `(0, false, nil)` for remaining
+freedom, or `(0, false, err)` for invalid/nonfinite results. `Value()` performs
+the same query with error suppression. Neither query changes the equations or
+assigns variables; full box extraction still requires every corner coordinate.
 
 The existing `VariableResolver` callback mechanism can continue to coexist with
 this accessor. Box coordinates must not be designated capsules while callers

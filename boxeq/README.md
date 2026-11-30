@@ -221,11 +221,21 @@ and retry. Nonfinite solved coordinates are also rejected. A returned `SolvedBox
 contains only numeric points and remains usable after solver and box handles
 are discarded.
 
-`Expr.Value()` evaluates using coordinates already solved numerically. It returns
-`false` for invalid expressions, nonfinite results, or unresolved terms; it does
-not reduce symbolic dependencies. A width may therefore be fixed by an equation
-while `b.Width().Value()` still reports unknown because both horizontal endpoints
-remain unresolved.
+`Expr.Evaluate()` reduces dependencies as well as solved values. For example:
+
+```go
+if err := b.Constrain().Height(55).Err(); err != nil {
+    return err
+}
+height, known, err := b.Height().Evaluate() // 55, true, nil
+```
+
+This can determine the height while both `b.Top()` and `b.Bottom()` remain
+unknown. `Geometry()` still requires all corner coordinates. Evaluation returns
+`(0, false, nil)` for remaining freedom and `(0, false, err)` for invalid or
+nonfinite results. `Value()` delegates to it and suppresses errors. Both queries
+are read-only and use the solver's existing numerical tolerance; see
+[implied-value inspection](../polyn/README.md#inspecting-implied-values).
 
 Operations on one mutable solver and its handles must be sequential. Concurrent
 cloning and rebinding for independent trials may read an unchanged base; neither

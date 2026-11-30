@@ -47,8 +47,10 @@
 //
 // Box.Geometry returns a detached SolvedBox once all coordinates are known.
 // ErrIncompleteBox means more independent equations are needed; use errors.Is
-// to recognize it. Expr.Value evaluates only numerically known coordinate terms.
-// Neither operation chooses values for free variables. Extracted geometry may
+// to recognize it. Expr.Evaluate reduces dependencies as well as solved values;
+// a width or height may be known before its endpoints. It distinguishes remaining
+// freedom from errors; Expr.Value performs the same query while suppressing errors.
+// No query chooses values for free variables. Extracted geometry may
 // have zero or negative dimensions; application-specific validity checks belong
 // to the caller.
 package boxeq

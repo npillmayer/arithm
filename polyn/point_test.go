@@ -121,17 +121,20 @@ func TestPointArithmeticIsImmutableAndAllocationFree(t *testing.T) {
 	pointGeometry(t, q, arithm.P(10, 8))
 }
 
-func TestDerivedPointTargetAndEvaluationLimit(t *testing.T) {
+func TestDerivedPointTargetAndEvaluation(t *testing.T) {
 	s := polyn.NewLinEqSolver()
 	p, q := newPoint(t, s), newPoint(t, s)
 	midpoint := p.Add(q).Scaled(0.5)
 	pointOK(t, midpoint.Constrain().At(arithm.P(5, 10)).Err())
-	// The midpoint is logically fixed but its terms are still unresolved.
-	if _, known := midpoint.X.Value(); known {
-		t.Fatal("Value unexpectedly reduced dependencies")
+	// The midpoint is fixed even though neither constituent point is known.
+	if v, known := midpoint.X.Value(); !known || v != 5 {
+		t.Fatalf("midpoint X = %g, %t", v, known)
 	}
-	if _, err := midpoint.Geometry(); !errors.Is(err, polyn.ErrIncompletePoint) {
-		t.Fatal(err)
+	pointGeometry(t, midpoint, arithm.P(5, 10))
+	for _, original := range []polyn.Point{p, q} {
+		if _, err := original.Geometry(); !errors.Is(err, polyn.ErrIncompletePoint) {
+			t.Fatal(err)
+		}
 	}
 	pointOK(t, p.Constrain().At(arithm.P(2, 4)).Err())
 	pointGeometry(t, q, arithm.P(8, 16))
@@ -336,6 +339,16 @@ func TestPointTransformsAndNonfiniteResults(t *testing.T) {
 	}
 	if _, known := p.X.Times(math.MaxFloat64).Value(); known {
 		t.Fatal("overflow considered known")
+	}
+}
+
+func TestPointEvaluationErrorTakesPrecedenceOverUnknown(t *testing.T) {
+	s := polyn.NewLinEqSolver()
+	p := newPoint(t, s)
+	pointOK(t, p.Constrain().Y(polyn.Const(2)).Err())
+	derived := polyn.Point{X: p.X, Y: p.Y.Times(math.MaxFloat64)}
+	if got, err := derived.Geometry(); got != 0 || !errors.Is(err, polyn.ErrNonFinite) {
+		t.Fatalf("unknown X hid overflowing Y: %v, %v", got, err)
 	}
 }
 

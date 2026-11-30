@@ -168,8 +168,9 @@ func (p Point) Transformed(m arithm.AT) Point {
 // Geometry evaluates both coordinates and returns a detached numeric pair.
 // On failure it returns a zero pair and an error. Unresolved coordinates wrap
 // ErrIncompletePoint; nonfinite inputs or results wrap ErrNonFinite. Evaluation
-// uses solved variable values, without reducing symbolic dependencies or choosing
-// values for free variables. Constant-only points can be extracted without a solver.
+// uses Expr.Evaluate, including dependency reduction: a derived point may be
+// known while its constituent points remain unresolved. No free variables are
+// assigned. Constant-only points can be extracted without a solver.
 func (p Point) Geometry() (arithm.Pair, error) {
 	if _, err := p.validate(); err != nil {
 		return 0, err
@@ -177,7 +178,7 @@ func (p Point) Geometry() (arithm.Pair, error) {
 	var values [2]float64
 	var missing []string
 	for i, e := range [2]Expr{p.X, p.Y} {
-		v, known, err := e.evaluate()
+		v, known, err := e.Evaluate()
 		axis := [2]string{"X", "Y"}[i]
 		if err != nil {
 			return 0, fmt.Errorf("polyn: point %s: %w", axis, err)
